@@ -12,7 +12,7 @@ jobs:
       packages: read
       actions: read
       contents: read
-    uses: rknightion/.github/.github/workflows/codeql.yml@8ee9be1be539d2bd30aa56cf311fc844743a1608 # v1.35.4
+    uses: rknightion/.github/.github/workflows/codeql.yml@0cc331c4859b1056333df332c7d31d23c9060c4c # v1.36.0
     with:
       languages: '[{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]'
       timeout-minutes: 30
