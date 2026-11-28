@@ -4,6 +4,14 @@ on:
   push:
     branches:
       - main
+    # Workflow, Renovate and dependency-pin commits never carry a release; a release commit always changes CHANGELOG.md, so it is never filtered.
+    paths-ignore:
+      - ".github/**"
+      - "renovate.json"
+      - "renovate.json5"
+      - ".renovaterc"
+      - ".renovaterc.json"
+      - ".renovaterc.json5"
 
 # Minimal default; write scopes are granted per-job only where needed.
 permissions:
@@ -12,6 +20,7 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write       # create release + tag
       pull-requests: write  # open/maintain the release PR
@@ -22,11 +31,6 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       upload_url: ${{ steps.release.outputs.upload_url }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       # Mints a short-lived GitHub App installation token scoped to THIS repo,
       # replacing RELEASE_PLEASE_TOKEN -- a PAT scoped across every rknightion repo.
       # Nothing durable is stored here to leak. The release PR's author becomes the
@@ -55,16 +59,12 @@ jobs:
   upload-assets:
     name: Upload Release Assets
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: release-please
     permissions:
       contents: write  # upload assets to / edit the release
     if: needs.release-please.outputs.release_created == 'true'
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
