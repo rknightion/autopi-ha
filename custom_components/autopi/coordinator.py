@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -707,9 +708,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._failed_api_calls += 1
             self._last_update_duration = self.hass.loop.time() - start_time
             _LOGGER.exception("Authentication error")
-            # Mark config entry for reauth
-            self.config_entry.async_start_reauth(self.hass)
-            raise UpdateFailed(f"Authentication failed: {err}") from err
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
 
         except AutoPiConnectionError as err:
             self._failed_api_calls += 1
