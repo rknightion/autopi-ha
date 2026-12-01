@@ -8,9 +8,9 @@ landing: pr
 
 Public repository carrying real vehicle data: no token, device UUID, vehicle id, VIN, plate, GPS
 coordinate or email in any tracked file or loop artifact (`AGENTS.md` has the sweep). `just check`
-is `fmt-check lint typecheck test`; CI also runs hassfest and HACS validation, which have no local
-recipe. A lane touching `manifest.json`, `hacs.json` or the integration layout says its proof is
-partial instead of claiming a full gate. Always `uv run`, never a bare `python` or `pytest`.
+is `fmt-check lint typecheck test`; hosted CI runs it, plus hassfest and HACS validation, as `ci-success`.
+Lanes run none of them on the host: the proof for `manifest.json`, `hacs.json` or the integration layout
+is that CI run. Always `uv run`, never a bare `python` or `pytest`.
 
 The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (maintainers only).
 
