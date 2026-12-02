@@ -1,11 +1,17 @@
 """Tests for AutoPi data update coordinators."""
 
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from homeassistant.config_entries import SOURCE_REAUTH
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from contextlib import contextmanager
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.autopi.const import DOMAIN
 from custom_components.autopi.coordinator import (
@@ -284,10 +290,51 @@ class TestAutoPiDataUpdateCoordinator:
 
             coordinator = AutoPiDataUpdateCoordinator(mock_hass, mock_config_entry)
 
-            with pytest.raises(UpdateFailed) as exc_info:
+            with pytest.raises(ConfigEntryAuthFailed) as exc_info:
                 await coordinator._async_update_data()
 
             assert "Authentication failed" in str(exc_info.value)
+            mock_config_entry.async_start_reauth.assert_not_called()
+
+    async def test_auth_failure_stops_polling_and_starts_reauth(
+        self, hass, mock_client
+    ):
+        """The coordinator hands auth failures to Home Assistant."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            data={"api_key": "test_key", "selected_vehicles": []},
+        )
+        entry.add_to_hass(hass)
+        # Load the integration's config flow before the coordinator refresh.
+        await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        for flow in list(hass.config_entries.flow.async_progress_by_handler(DOMAIN)):
+            hass.config_entries.flow.async_abort(flow["flow_id"])
+
+        mock_client.get_vehicles.side_effect = AutoPiAuthenticationError(
+            "Invalid API key"
+        )
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            remove_listener = coordinator.async_add_listener(Mock())
+            try:
+                await coordinator.async_refresh()
+                await hass.async_block_till_done()
+                assert not coordinator.last_update_success
+                flows = list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+                assert len(flows) == 1
+                assert flows[0]["step_id"] == "reauth_confirm"
+                async_fire_time_changed(
+                    hass, datetime.now(UTC) + coordinator.update_interval * 2
+                )
+                await hass.async_block_till_done()
+                assert mock_client.get_vehicles.await_count == 1
+                assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+                assert (
+                    list(entry.async_get_active_flows(hass, {SOURCE_REAUTH})) == flows
+                )
+            finally:
+                remove_listener()
+                await coordinator.async_shutdown()
 
     @pytest.mark.asyncio
     async def test_fetch_data_connection_error(
