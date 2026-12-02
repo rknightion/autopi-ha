@@ -113,15 +113,6 @@ jobs:
           name: codecov-umbrella
           fail_ci_if_error: false
 
-      # Upload coverage to Codacy. continue-on-error keeps a transient upload
-      # failure from breaking the required pytest gate (mirrors Codecov above).
-      - name: Upload coverage to Codacy
-        uses: codacy/codacy-coverage-reporter-action@89d6c85cfafaec52c72b6c5e8b2878d33104c699 # v1.3.0
-        continue-on-error: true
-        with:
-          project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
-          coverage-reports: coverage.xml
-
   # A pull request that closes an issue shows evidence for each of its acceptance criteria. Checks
   # only pull requests with a closing keyword (enforce-all-prs: false), because this repository takes
   # outside and bot pull requests. The reusable fails on any event but pull_request. Check run:
