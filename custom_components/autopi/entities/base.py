@@ -77,7 +77,7 @@ class AutoPiVehicleEntity(AutoPiEntity):
         return self.coordinator.data.get(self._vehicle_id)
 
     @property
-    def device_info(self) -> DeviceInfo | None:
+    def device_info(self) -> DeviceInfo | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return device information."""
         vehicle = self.vehicle
         if not vehicle:
@@ -98,7 +98,7 @@ class AutoPiVehicleEntity(AutoPiEntity):
         return super().available and self.vehicle is not None
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
+    def extra_state_attributes(self) -> dict[str, Any]:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return extra state attributes."""
         vehicle = self.vehicle
         if not vehicle:

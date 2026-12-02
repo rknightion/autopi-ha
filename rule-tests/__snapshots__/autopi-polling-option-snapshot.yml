@@ -1,0 +1,14 @@
+id: autopi-polling-option
+snapshots:
+  "options[\"update_interval_medium\"]":
+    labels:
+    - source: "\"update_interval_medium\""
+      style: primary
+      start: 8
+      end: 32
+  "options['update_interval_slow']":
+    labels:
+    - source: "'update_interval_slow'"
+      style: primary
+      start: 8
+      end: 30

@@ -12,13 +12,18 @@ repos:
     hooks:
     -   id: prettier
 
--   repo: https://github.com/astral-sh/ruff-pre-commit
-    # Check for the latest ruff version
-    rev: v0.17.1
+-   repo: local
     hooks:
     -   id: ruff-check
-        args: [--fix]
+        name: Ruff lint (locked)
+        entry: uv run --locked ruff check --fix --force-exclude
+        language: system
+        types: [python]
     -   id: ruff-format
+        name: Ruff format (locked)
+        entry: uv run --locked ruff format --force-exclude
+        language: system
+        types: [python]
 
 -   repo: https://github.com/zizmorcore/zizmor-pre-commit
     rev: v1.31.1
@@ -33,19 +38,20 @@ repos:
         args: ['--baseline', '.secrets.baseline']
         exclude: package.lock.json
 
--   repo: https://github.com/PyCQA/bandit
-    rev: 1.9.4
+-   repo: local
     hooks:
     -   id: bandit
-        args: ["-c", "pyproject.toml"]
-        additional_dependencies: ["bandit[toml]"]
+        name: Bandit (locked)
+        entry: uv run --locked bandit -c pyproject.toml
+        language: system
+        types: [python]
 
   # Home Assistant manifest validation
 -   repo: local
     hooks:
     -   id: validate-manifest
         name: Validate Home Assistant manifest
-        entry: python3
+        entry: uv run --locked python
         language: system
         files: ^custom_components/.*/manifest\.json$
         args: ["-c", "import json; import sys; data = json.load(open(sys.argv[1]));
@@ -66,7 +72,7 @@ repos:
     hooks:
     -   id: pytest
         name: Run Python test suite
-        entry: uv run python -m pytest
+        entry: uv run --locked pytest
         language: system
         types: [python]
         pass_filenames: false
@@ -113,8 +119,8 @@ repos:
   # Python static type checking via the repository task surface
 -   repo: local
     hooks:
-    -   id: mypy
-        name: Run mypy type checking
+    -   id: ty
+        name: Run ty type checking
         entry: just typecheck
         language: system
         pass_filenames: false

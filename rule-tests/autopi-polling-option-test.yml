@@ -1,0 +1,6 @@
+id: autopi-polling-option
+valid:
+  - 'options["update_interval_fast"]'
+invalid:
+  - 'options["update_interval_medium"]'
+  - "options['update_interval_slow']"

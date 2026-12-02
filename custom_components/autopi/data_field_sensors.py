@@ -77,7 +77,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
         )
 
     @property
-    def native_value(self) -> Any:
+    def native_value(self) -> Any:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the sensor value."""
         try:
             # Check if auto-zero is enabled and this metric supports it
@@ -148,18 +148,20 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
                 return field_data.last_value
 
             # If we have a last known value and it's within timeout, return it
-            if self._last_known_value is not None and self._last_update_time is not None:
-                if datetime.now(UTC) - self._last_update_time < timedelta(
-                    minutes=DATA_FIELD_TIMEOUT_MINUTES
-                ):
-                    _LOGGER.debug(
-                        "[SENSOR CACHE] Using cached value %s for sensor %s on vehicle %s (last update: %.1f min ago)",
-                        self._last_known_value,
-                        self._attr_name,
-                        self._vehicle_id,
-                        (datetime.now(UTC) - self._last_update_time).total_seconds() / 60,
-                    )
-                    return self._last_known_value
+            if (
+                self._last_known_value is not None
+                and self._last_update_time is not None
+                and datetime.now(UTC) - self._last_update_time
+                < timedelta(minutes=DATA_FIELD_TIMEOUT_MINUTES)
+            ):
+                _LOGGER.debug(
+                    "[SENSOR CACHE] Using cached value %s for sensor %s on vehicle %s (last update: %.1f min ago)",
+                    self._last_known_value,
+                    self._attr_name,
+                    self._vehicle_id,
+                    (datetime.now(UTC) - self._last_update_time).total_seconds() / 60,
+                )
+                return self._last_known_value
 
             _LOGGER.debug(
                 "[SENSOR] No value available for sensor %s on vehicle %s (no data, no cache)",
@@ -169,7 +171,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             return None
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error getting value for sensor %s on vehicle %s: %s",
                 self._attr_name,
                 self._vehicle_id,
@@ -191,13 +193,12 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             return True
 
         # Check if we have stale data within timeout
-        if self._last_known_value is not None and self._last_update_time is not None:
-            if datetime.now(UTC) - self._last_update_time < timedelta(
-                minutes=DATA_FIELD_TIMEOUT_MINUTES
-            ):
-                return True
-
-        return False
+        return (
+            self._last_known_value is not None
+            and self._last_update_time is not None
+            and datetime.now(UTC) - self._last_update_time
+            < timedelta(minutes=DATA_FIELD_TIMEOUT_MINUTES)
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -263,8 +264,6 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
 class AutoPiDataFieldSensor(AutoPiDataFieldSensorBase):
     """Data field sensor without auto-zero support."""
 
-    pass
-
 
 class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
     """Data field sensor with auto-zero support and state restoration."""
@@ -323,9 +322,10 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
                 elif last_state.state not in ("unknown", "unavailable"):
                     # Restore the actual value
                     try:
-                        if self._attr_device_class == SensorDeviceClass.TEMPERATURE:
-                            self._restored_value = float(last_state.state)
-                        elif self._attr_state_class == SensorStateClass.MEASUREMENT:
+                        if (
+                            self._attr_device_class == SensorDeviceClass.TEMPERATURE
+                            or self._attr_state_class == SensorStateClass.MEASUREMENT
+                        ):
                             self._restored_value = float(last_state.state)
                         else:
                             self._restored_value = last_state.state
@@ -356,7 +356,7 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
             return value
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error getting value for sensor %s on vehicle %s: %s",
                 self._attr_name,
                 self._vehicle_id,

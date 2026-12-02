@@ -278,12 +278,12 @@ class AutoPiVehicleCountSensor(AutoPiEntity, SensorEntity):
         _LOGGER.debug("Initialized AutoPi vehicle count sensor")
 
     @property
-    def native_value(self) -> int:
+    def native_value(self) -> int:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the number of vehicles."""
         return self.coordinator.get_vehicle_count()
 
     @property
-    def device_info(self) -> DeviceInfo:
+    def device_info(self) -> DeviceInfo:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return device information."""
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.config_entry.entry_id)},
@@ -293,7 +293,7 @@ class AutoPiVehicleCountSensor(AutoPiEntity, SensorEntity):
         )
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
+    def extra_state_attributes(self) -> dict[str, Any]:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return extra state attributes."""
         if not self.coordinator.data:
             return {"auto_zero_enabled": False}
@@ -327,12 +327,12 @@ class AutoPiFleetAlertCountSensor(AutoPiEntity, SensorEntity):
         _LOGGER.debug("Initialized AutoPi fleet alert count sensor")
 
     @property
-    def native_value(self) -> int:
+    def native_value(self) -> int:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the number of fleet alerts."""
         return self.coordinator.fleet_alerts_total
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
+    def extra_state_attributes(self) -> dict[str, Any]:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return additional state attributes."""
         attrs = dict(super().extra_state_attributes or {})
 
@@ -358,7 +358,7 @@ class AutoPiFleetAlertCountSensor(AutoPiEntity, SensorEntity):
         return attrs
 
     @property
-    def device_info(self) -> DeviceInfo:
+    def device_info(self) -> DeviceInfo:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return device information."""
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.config_entry.entry_id)},
@@ -389,7 +389,7 @@ class AutoPiFleetVehicleSummarySensor(AutoPiEntity, SensorEntity):
         self._attr_icon = icon
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the metric value."""
         summary = self.coordinator.get_fleet_vehicle_summary()
         if summary is None:
@@ -397,7 +397,7 @@ class AutoPiFleetVehicleSummarySensor(AutoPiEntity, SensorEntity):
         return int(getattr(summary, self._metric, 0))
 
     @property
-    def device_info(self) -> DeviceInfo:
+    def device_info(self) -> DeviceInfo:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return device information."""
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.config_entry.entry_id)},
@@ -423,14 +423,14 @@ class AutoPiVehicleSensor(AutoPiVehicleEntity, SensorEntity):
         _LOGGER.debug("Initialized AutoPi vehicle sensor for vehicle %s", vehicle_id)
 
     @property
-    def name(self) -> str | None:
+    def name(self) -> str | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the name of the sensor."""
         # Since we're using has_entity_name, just return a simple name
         # The device name will be prepended automatically
         return "Status"
 
     @property
-    def native_value(self) -> str | None:
+    def native_value(self) -> str | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the state of the sensor."""
         if vehicle := self.vehicle:
             return vehicle.license_plate or vehicle.name
@@ -471,7 +471,7 @@ class AutoPiVehicleAlertCountSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Alerts"
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return alert count."""
         return self.coordinator.get_vehicle_alert_count(self._vehicle_id)
 
@@ -503,7 +503,7 @@ class AutoPiVehicleDtcCountSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "DTC Count"
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return DTC count."""
         return self.coordinator.get_vehicle_dtc_count(self._vehicle_id)
 
@@ -537,7 +537,7 @@ class AutoPiVehicleLastDtcSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Last DTC"
 
     @property
-    def native_value(self) -> str | None:
+    def native_value(self) -> str | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return last DTC code."""
         last_dtc = self.coordinator.get_vehicle_last_dtc(self._vehicle_id)
         return last_dtc.code if last_dtc else None
@@ -573,7 +573,7 @@ class AutoPiGeofenceCountSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Geofence Count"
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return geofence count."""
         summary = self.coordinator.get_geofence_summary(self._vehicle_id)
         return summary.geofence_count if summary else None
@@ -609,7 +609,7 @@ class AutoPiLocationCountSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Location Count"
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return location count."""
         summary = self.coordinator.get_geofence_summary(self._vehicle_id)
         return summary.location_count if summary else None
@@ -632,7 +632,7 @@ class AutoPiLastCommunicationSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Last Communication"
 
     @property
-    def native_value(self) -> datetime | None:
+    def native_value(self) -> datetime | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return last communication timestamp."""
         return self.coordinator.get_last_communication(self._vehicle_id)
 
@@ -656,7 +656,7 @@ class AutoPiLastChargeDurationSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Last Charge Duration"
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return last charge duration in seconds."""
         info = self.coordinator.get_vehicle_charging_info(self._vehicle_id)
         return info.get("last_charge_duration_seconds")
@@ -693,7 +693,7 @@ class AutoPiEventVolumeSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_icon = icon
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return event volume."""
         return self.coordinator.get_event_volume(self._vehicle_id, self._tag, self._window)
 
@@ -726,12 +726,12 @@ class AutoPiUpdateDurationSensor(AutoPiEntity, SensorEntity):
         await super().async_added_to_hass()
 
         # Add listeners to all coordinators
-        for _coord_name, coord in self._coordinators.items():
+        for coord in self._coordinators.values():
             if coord != self.coordinator:  # Already listening to primary coordinator
                 self.async_on_remove(coord.async_add_listener(self._handle_coordinator_update))
 
     @property
-    def native_value(self) -> float | None:
+    def native_value(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the average update duration from all coordinators."""
         durations = [
             coord.last_update_duration
@@ -752,7 +752,7 @@ class AutoPiUpdateDurationSensor(AutoPiEntity, SensorEntity):
         return any(coord.last_update_success for coord in self._coordinators.values())
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
+    def extra_state_attributes(self) -> dict[str, Any]:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return extra state attributes."""
         attrs = {}
         for ring, coord in self._coordinators.items():
@@ -761,9 +761,9 @@ class AutoPiUpdateDurationSensor(AutoPiEntity, SensorEntity):
 
         # Also include the most recent update time from any coordinator
         update_times = [
-            coord.last_update_time
+            last_update_time
             for coord in self._coordinators.values()
-            if hasattr(coord, "last_update_time") and coord.last_update_time
+            if (last_update_time := getattr(coord, "last_update_time", None))
         ]
 
         if update_times:
@@ -773,7 +773,7 @@ class AutoPiUpdateDurationSensor(AutoPiEntity, SensorEntity):
         return attrs
 
     @property
-    def device_info(self) -> DeviceInfo:
+    def device_info(self) -> DeviceInfo:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return device information."""
         return DeviceInfo(
             identifiers={(DOMAIN, self._config_entry_id)},
@@ -803,7 +803,7 @@ class AutoPiTripCountSensor(AutoPiVehicleEntity, SensorEntity):
         _LOGGER.debug("Initialized trip count sensor for vehicle %s", vehicle_id)
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the number of trips."""
         if vehicle := self.vehicle:
             return vehicle.trip_count
@@ -814,12 +814,11 @@ class AutoPiTripCountSensor(AutoPiVehicleEntity, SensorEntity):
         """Return extra state attributes."""
         attrs = super().extra_state_attributes
 
-        if vehicle := self.vehicle:
-            if vehicle.last_trip:
-                attrs["last_trip_id"] = vehicle.last_trip.trip_id
-                attrs["last_trip_date"] = vehicle.last_trip.end_time.isoformat()
-                attrs["last_trip_distance_km"] = vehicle.last_trip.distance_km
-                attrs["last_trip_duration_minutes"] = vehicle.last_trip.duration_seconds // 60
+        if (vehicle := self.vehicle) and vehicle.last_trip:
+            attrs["last_trip_id"] = vehicle.last_trip.trip_id
+            attrs["last_trip_date"] = vehicle.last_trip.end_time.isoformat()
+            attrs["last_trip_distance_km"] = vehicle.last_trip.distance_km
+            attrs["last_trip_duration_minutes"] = vehicle.last_trip.duration_seconds // 60
 
         attrs["auto_zero_enabled"] = False
         return attrs
@@ -845,11 +844,10 @@ class AutoPiLastTripDistanceSensor(AutoPiVehicleEntity, SensorEntity):
         _LOGGER.debug("Initialized last trip distance sensor for vehicle %s", vehicle_id)
 
     @property
-    def native_value(self) -> float | None:
+    def native_value(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the distance of the last trip."""
-        if vehicle := self.vehicle:
-            if vehicle.last_trip:
-                return round(vehicle.last_trip.distance_km, 1)
+        if (vehicle := self.vehicle) and vehicle.last_trip:
+            return round(vehicle.last_trip.distance_km, 1)
         return None
 
     @property
@@ -857,28 +855,27 @@ class AutoPiLastTripDistanceSensor(AutoPiVehicleEntity, SensorEntity):
         """Return extra state attributes."""
         attrs = super().extra_state_attributes
 
-        if vehicle := self.vehicle:
-            if vehicle.last_trip:
-                trip = vehicle.last_trip
-                attrs.update(
-                    {
-                        "trip_id": trip.trip_id,
-                        "start_time": trip.start_time.isoformat(),
-                        "end_time": trip.end_time.isoformat(),
-                        "duration_minutes": trip.duration_seconds // 60,
-                        "start_location": {
-                            "latitude": trip.start_lat,
-                            "longitude": trip.start_lng,
-                            "address": trip.start_address,
-                        },
-                        "end_location": {
-                            "latitude": trip.end_lat,
-                            "longitude": trip.end_lng,
-                            "address": trip.end_address,
-                        },
-                        "state": trip.state,
-                    }
-                )
+        if (vehicle := self.vehicle) and vehicle.last_trip:
+            trip = vehicle.last_trip
+            attrs.update(
+                {
+                    "trip_id": trip.trip_id,
+                    "start_time": trip.start_time.isoformat(),
+                    "end_time": trip.end_time.isoformat(),
+                    "duration_minutes": trip.duration_seconds // 60,
+                    "start_location": {
+                        "latitude": trip.start_lat,
+                        "longitude": trip.start_lng,
+                        "address": trip.start_address,
+                    },
+                    "end_location": {
+                        "latitude": trip.end_lat,
+                        "longitude": trip.end_lng,
+                        "address": trip.end_address,
+                    },
+                    "state": trip.state,
+                }
+            )
 
         attrs["auto_zero_enabled"] = False
         return attrs
@@ -902,7 +899,7 @@ class AutoPiTripLifetimeDistanceSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Trip Distance Total"
 
     @property
-    def native_value(self) -> float | None:
+    def native_value(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the total trip distance."""
         if vehicle := self.vehicle:
             return round(vehicle.total_distance_km, 1)
@@ -927,7 +924,7 @@ class AutoPiTripAverageSpeedSensor(AutoPiVehicleEntity, SensorEntity):
         self._attr_name = "Trip Speed Average"
 
     @property
-    def native_value(self) -> float | None:
+    def native_value(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the average trip speed."""
         if vehicle := self.vehicle:
             return (

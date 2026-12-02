@@ -319,7 +319,7 @@ just fmt
 # Run Ruff and Bandit checks
 just lint
 
-# Run MyPy type checking
+# Run ty type checking
 just typecheck
 
 # Run the complete local gate
@@ -328,19 +328,9 @@ just check
 
 ### Pre-commit Hooks
 
-Automatic checks on commit:
-
-```yaml
-# .pre-commit-config.yaml
-repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    hooks:
-      - id: ruff
-      - id: ruff-format
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    hooks:
-      - id: mypy
-```
+Run `just setup` to install the locked tools and hooks. The Python hooks use the same
+Ruff, ty and pytest versions as CI. See [the hook configuration](../.pre-commit-config.yaml)
+for the other checks.
 
 ### Testing Standards
 
