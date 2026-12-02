@@ -1,0 +1,64 @@
+id: autopi-endpoint-constant
+snapshots:
+  "await self._request(\"GET\", \"/positions/\", params=params)":
+    labels:
+    - source: self._request("GET", "/positions/", params=params)
+      style: primary
+      start: 6
+      end: 56
+    - source: self._request
+      style: secondary
+      start: 6
+      end: 19
+    - source: "\"/positions/\""
+      style: secondary
+      start: 27
+      end: 40
+    - source: "\"/positions/\""
+      style: secondary
+      start: 27
+      end: 40
+  "await self._request(\"GET\", endpoint=\"/positions/\")":
+    labels:
+    - source: self._request("GET", endpoint="/positions/")
+      style: primary
+      start: 6
+      end: 50
+    - source: self._request
+      style: secondary
+      start: 6
+      end: 19
+    - source: endpoint
+      style: secondary
+      start: 27
+      end: 35
+    - source: "\"/positions/\""
+      style: secondary
+      start: 36
+      end: 49
+    - source: endpoint="/positions/"
+      style: secondary
+      start: 27
+      end: 49
+    - source: endpoint="/positions/"
+      style: secondary
+      start: 27
+      end: 49
+  "await self._request(\"GET\", f\"/vehicles/{vehicle}/positions/\")":
+    labels:
+    - source: self._request("GET", f"/vehicles/{vehicle}/positions/")
+      style: primary
+      start: 6
+      end: 61
+    - source: self._request
+      style: secondary
+      start: 6
+      end: 19
+    - source: f"/vehicles/{vehicle}/positions/"
+      style: secondary
+      start: 27
+      end: 60
+    - source: f"/vehicles/{vehicle}/positions/"
+      style: secondary
+      start: 27
+      end: 60
