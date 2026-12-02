@@ -39,9 +39,7 @@ class AutoPiDataFieldBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
         icon: str | None = None,
     ) -> None:
         """Initialize the binary sensor."""
-        super().__init__(
-            coordinator, vehicle_id, f"data_field_{field_id.replace('.', '_')}_binary"
-        )
+        super().__init__(coordinator, vehicle_id, f"data_field_{field_id.replace('.', '_')}_binary")
         self._field_id = field_id
         self._attr_name = name
         self._attr_device_class = device_class
@@ -96,9 +94,7 @@ class AutoPiDataFieldBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
 class BatteryChargingStateBinarySensor(AutoPiDataFieldBinarySensor):
     """Battery charging binary sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -137,9 +133,7 @@ class BatteryChargingStateBinarySensor(AutoPiDataFieldBinarySensor):
 class IgnitionRunningBinarySensor(AutoPiDataFieldBinarySensor):
     """Ignition/engine running binary sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -176,9 +170,7 @@ class MovementBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.MOVING
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, vehicle_id, "movement")
         self._attr_name = "Moving"
@@ -207,9 +199,7 @@ class ChargingInProgressBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.BATTERY_CHARGING
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, vehicle_id, "charging_in_progress")
         self._attr_name = "Charging In Progress"
@@ -233,9 +223,7 @@ class TrackerOnlineBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, vehicle_id, "tracker_online")
         self._attr_name = "Tracker Online"
@@ -257,9 +245,7 @@ class TrackerOnlineBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
         last_comm = self.coordinator.get_last_communication(self._vehicle_id)
         if last_comm is not None:
             attrs["last_communication"] = last_comm.isoformat()
-            attrs["last_seen_seconds"] = int(
-                (datetime.now(UTC) - last_comm).total_seconds()
-            )
+            attrs["last_seen_seconds"] = int((datetime.now(UTC) - last_comm).total_seconds())
         attrs["online_threshold_seconds"] = int(
             self.coordinator.get_online_threshold().total_seconds()
         )
@@ -283,34 +269,24 @@ async def async_setup_entry(
     for vehicle_id in vehicle_ids:
         # Movement and online sensors use position coordinator data
         entities.append(MovementBinarySensor(position_coordinator, vehicle_id))
-        if position_coordinator.is_endpoint_supported(
-            ENDPOINT_KEY_MOST_RECENT_POSITIONS
-        ):
+        if position_coordinator.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS):
             entities.append(TrackerOnlineBinarySensor(position_coordinator, vehicle_id))
 
         # Charging state sensors use base coordinator data
-        if coordinator.is_endpoint_supported(
-            ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id
-        ):
+        if coordinator.is_endpoint_supported(ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id):
             entities.append(ChargingInProgressBinarySensor(coordinator, vehicle_id))
 
         # Data field derived binary sensors
         vehicle_data = (
-            position_coordinator.data.get(vehicle_id)
-            if position_coordinator.data
-            else None
+            position_coordinator.data.get(vehicle_id) if position_coordinator.data else None
         )
         if vehicle_data and vehicle_data.data_fields:
             available_fields = set(vehicle_data.data_fields.keys())
 
             if "obd.bat.state" in available_fields:
-                entities.append(
-                    BatteryChargingStateBinarySensor(position_coordinator, vehicle_id)
-                )
+                entities.append(BatteryChargingStateBinarySensor(position_coordinator, vehicle_id))
             if "std.ignition.value" in available_fields:
-                entities.append(
-                    IgnitionRunningBinarySensor(position_coordinator, vehicle_id)
-                )
+                entities.append(IgnitionRunningBinarySensor(position_coordinator, vehicle_id))
 
     _LOGGER.debug("Adding %d AutoPi binary sensor entities", len(entities))
     async_add_entities(entities)

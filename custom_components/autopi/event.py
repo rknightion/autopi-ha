@@ -278,9 +278,7 @@ class AutoPiDtcEventEntity(AutoPiVehicleEntity, EventEntity):
             )
             self.async_write_ha_state()
 
-        self.async_on_remove(
-            self.hass.bus.async_listen(f"{DOMAIN}_dtc_event", _handle_event)
-        )
+        self.async_on_remove(self.hass.bus.async_listen(f"{DOMAIN}_dtc_event", _handle_event))
 
 
 class AutoPiRfidEventEntity(AutoPiVehicleEntity, EventEntity):
@@ -327,9 +325,7 @@ class AutoPiRfidEventEntity(AutoPiVehicleEntity, EventEntity):
             )
             self.async_write_ha_state()
 
-        self.async_on_remove(
-            self.hass.bus.async_listen(f"{DOMAIN}_rfid_event", _handle_event)
-        )
+        self.async_on_remove(self.hass.bus.async_listen(f"{DOMAIN}_rfid_event", _handle_event))
 
 
 async def async_setup_entry(
@@ -362,9 +358,7 @@ async def async_setup_entry(
                     vehicle_id=vehicle_id,
                 )
             )
-            if coordinator.is_endpoint_supported(
-                ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id
-            ):
+            if coordinator.is_endpoint_supported(ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id):
                 entities.append(
                     AutoPiSimplifiedEventEntity(
                         coordinator=coordinator,

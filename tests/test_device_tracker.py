@@ -78,9 +78,7 @@ class TestAutoDeviceTracker:
     def test_location_from_data_fields(self, mock_coordinator, mock_vehicle):
         """Test getting location from data fields."""
         # Add location data field
-        loc_field = create_data_field(
-            "track.pos", "loc", {"lat": 51.264327, "lon": -1.085937}
-        )
+        loc_field = create_data_field("track.pos", "loc", {"lat": 51.264327, "lon": -1.085937})
         mock_vehicle.data_fields = {"track.pos.loc": loc_field}
         mock_coordinator.data = {"123": mock_vehicle}
 

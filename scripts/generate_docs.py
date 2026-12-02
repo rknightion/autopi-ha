@@ -40,10 +40,7 @@ def ast_value(node: ast.AST | None) -> Any:
     if isinstance(node, ast.Tuple):
         return [ast_value(item) for item in node.elts]
     if isinstance(node, ast.Dict):
-        return {
-            ast_value(key): ast_value(value)
-            for key, value in zip(node.keys, node.values)
-        }
+        return {ast_value(key): ast_value(value) for key, value in zip(node.keys, node.values)}
     if hasattr(ast, "unparse"):
         try:
             return ast.unparse(node)
@@ -185,9 +182,7 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
                                             continue
                                         if not init_node.value.id.isupper():
                                             continue
-                                    init_attributes[target.attr] = ast_value(
-                                        init_node.value
-                                    )
+                                    init_attributes[target.attr] = ast_value(init_node.value)
                         elif isinstance(init_node, ast.AnnAssign):
                             target = init_node.target
                             if (
@@ -200,12 +195,8 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
                                         continue
                                     if not init_node.value.id.isupper():
                                         continue
-                                init_attributes[target.attr] = ast_value(
-                                    init_node.value
-                                )
-                        elif isinstance(init_node, ast.Call) and is_super_init_call(
-                            init_node
-                        ):
+                                init_attributes[target.attr] = ast_value(init_node.value)
+                        elif isinstance(init_node, ast.Call) and is_super_init_call(init_node):
                             super_args = [ast_value(arg) for arg in init_node.args]
                             super_kwargs = {}
                             for kw in init_node.keywords:
@@ -240,12 +231,14 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
                 # Extract method and property information
                 elif isinstance(item, ast.FunctionDef):
                     method_docstring = ast.get_docstring(item)
-                    is_property = any(isinstance(d, ast.Name) and d.id == "property" for d in item.decorator_list)
+                    is_property = any(
+                        isinstance(d, ast.Name) and d.id == "property" for d in item.decorator_list
+                    )
 
                     method_info = {
                         "docstring": method_docstring,
                         "property": is_property,
-                        "returns": None
+                        "returns": None,
                     }
 
                     # Try to extract return type from annotation
@@ -275,6 +268,7 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
 
     return classes
 
+
 def get_entity_description(class_info: dict[str, Any]) -> str:
     """Generate a description for an entity class."""
     docstring = class_info.get("docstring", "")
@@ -298,9 +292,7 @@ def get_entity_description(class_info: dict[str, Any]) -> str:
     return "AutoPi entity"
 
 
-def get_all_base_classes(
-    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
-) -> set[str]:
+def get_all_base_classes(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> set[str]:
     """Get all base classes including inherited ones."""
     bases: set[str] = set()
     for base_name in class_info.get("base_classes", []):
@@ -325,25 +317,17 @@ def format_enum_value(value: str) -> str:
     return formatted.replace("_", " ").title()
 
 
-def get_entity_category(
-    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
-) -> str:
+def get_entity_category(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> str:
     """Determine entity category."""
-    entity_category = get_all_attributes(class_info, all_classes).get(
-        "_attr_entity_category"
-    )
+    entity_category = get_all_attributes(class_info, all_classes).get("_attr_entity_category")
     if entity_category and "DIAGNOSTIC" in str(entity_category):
         return "Diagnostic"
     return "Primary"
 
 
-def get_device_class(
-    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
-) -> str | None:
+def get_device_class(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> str | None:
     """Get device class if specified."""
-    device_class = get_all_attributes(class_info, all_classes).get(
-        "_attr_device_class"
-    )
+    device_class = get_all_attributes(class_info, all_classes).get("_attr_device_class")
     if device_class:
         return format_enum_value(str(device_class))
     return None
@@ -353,9 +337,7 @@ def get_unit_of_measurement(
     class_info: dict[str, Any], all_classes: list[dict[str, Any]]
 ) -> str | None:
     """Get unit of measurement if specified."""
-    unit = get_all_attributes(class_info, all_classes).get(
-        "_attr_native_unit_of_measurement"
-    )
+    unit = get_all_attributes(class_info, all_classes).get("_attr_native_unit_of_measurement")
     if unit:
         # Clean up unit names
         if isinstance(unit, str) and "." in unit:
@@ -364,9 +346,7 @@ def get_unit_of_measurement(
     return None
 
 
-def get_state_class(
-    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
-) -> str | None:
+def get_state_class(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> str | None:
     """Get state class if specified."""
     state_class = get_all_attributes(class_info, all_classes).get("_attr_state_class")
     if state_class:
@@ -374,16 +354,12 @@ def get_state_class(
     return None
 
 
-def get_icon(
-    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
-) -> str | None:
+def get_icon(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> str | None:
     """Get icon if specified."""
     return get_all_attributes(class_info, all_classes).get("_attr_icon")
 
 
-def get_event_types(
-    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
-) -> list[str]:
+def get_event_types(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> list[str]:
     """Get event types if specified."""
     value = get_all_attributes(class_info, all_classes).get("_attr_event_types")
     if isinstance(value, list):
@@ -417,10 +393,7 @@ def categorize_data_field_sensor(class_info: dict[str, Any]) -> str:
     if field_id.startswith("track.pos.") or name.startswith("gps"):
         return "GPS/Position"
 
-    if any(
-        key in field_id
-        for key in ["obd.bat.", "std.battery", "battery", "external_voltage"]
-    ):
+    if any(key in field_id for key in ["obd.bat.", "std.battery", "battery", "external_voltage"]):
         return "Battery"
 
     if "fuel" in field_id or "fuel" in name:
@@ -429,10 +402,10 @@ def categorize_data_field_sensor(class_info: dict[str, Any]) -> str:
     if any(key in field_id for key in ["odometer", "mileage", "distance", "trip"]):
         return "Distance & Odometer"
 
-    if any(
-        key in field_id
-        for key in ["ambient_air_temp", "intake_temp", "coolant_temp", "temp"]
-    ) or "temperature" in name:
+    if (
+        any(key in field_id for key in ["ambient_air_temp", "intake_temp", "coolant_temp", "temp"])
+        or "temperature" in name
+    ):
         return "Temperature"
 
     if any(key in field_id for key in ["accelerometer", "std.speed"]):
@@ -458,6 +431,7 @@ def categorize_data_field_sensor(class_info: dict[str, Any]) -> str:
 
     return "Other"
 
+
 def extract_field_id_mapping(file_path: Path, mapping_name: str) -> dict[str, str]:
     """Extract field ID to class mapping from a mapping dict in a file."""
     mapping: dict[str, str] = {}
@@ -472,9 +446,7 @@ def extract_field_id_mapping(file_path: Path, mapping_name: str) -> dict[str, st
                 for target in node.targets:
                     if isinstance(target, ast.Name) and target.id == mapping_name:
                         if isinstance(node.value, ast.Dict):
-                            for key_node, value_node in zip(
-                                node.value.keys, node.value.values
-                            ):
+                            for key_node, value_node in zip(node.value.keys, node.value.values):
                                 field_id = ast_value(key_node)
                                 if isinstance(value_node, ast.Name):
                                     mapping[value_node.id] = str(field_id)
@@ -488,7 +460,10 @@ def extract_field_id_mapping(file_path: Path, mapping_name: str) -> dict[str, st
 
     return mapping
 
-def get_all_attributes(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> dict[str, Any]:
+
+def get_all_attributes(
+    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
+) -> dict[str, Any]:
     """Get all attributes including inherited ones."""
     attributes = {}
 
@@ -505,7 +480,10 @@ def get_all_attributes(class_info: dict[str, Any], all_classes: list[dict[str, A
 
     return attributes
 
-def get_all_properties(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> dict[str, Any]:
+
+def get_all_properties(
+    class_info: dict[str, Any], all_classes: list[dict[str, Any]]
+) -> dict[str, Any]:
     """Get all properties including inherited ones."""
     properties = {}
 
@@ -522,7 +500,10 @@ def get_all_properties(class_info: dict[str, Any], all_classes: list[dict[str, A
 
     return properties
 
-def generate_entity_attributes_table(entities: list[dict[str, Any]], all_classes: list[dict[str, Any]]) -> str:
+
+def generate_entity_attributes_table(
+    entities: list[dict[str, Any]], all_classes: list[dict[str, Any]]
+) -> str:
     """Generate a detailed attributes table for entities."""
     if not entities:
         return ""
@@ -548,7 +529,13 @@ def generate_entity_attributes_table(entities: list[dict[str, Any]], all_classes
 
     for entity in entities:
         attrs = entity_attrs.get(entity["name"], {})
-        name = entity["name"].replace("AutoPi", "").replace("Vehicle", "").replace("Sensor", "").replace("Tracker", "")
+        name = (
+            entity["name"]
+            .replace("AutoPi", "")
+            .replace("Vehicle", "")
+            .replace("Sensor", "")
+            .replace("Tracker", "")
+        )
         if not name:
             name = entity["name"]
 
@@ -563,9 +550,8 @@ def generate_entity_attributes_table(entities: list[dict[str, Any]], all_classes
 
     return table
 
-def get_field_id(
-    class_info: dict[str, Any], field_id_mapping: dict[str, str] | None
-) -> str | None:
+
+def get_field_id(class_info: dict[str, Any], field_id_mapping: dict[str, str] | None) -> str | None:
     """Get field ID from class info or mapping."""
     if class_info.get("field_id"):
         return str(class_info["field_id"])
@@ -620,9 +606,7 @@ def generate_entity_table(
     return table
 
 
-def generate_event_table(
-    entities: list[dict[str, Any]], all_classes: list[dict[str, Any]]
-) -> str:
+def generate_event_table(entities: list[dict[str, Any]], all_classes: list[dict[str, Any]]) -> str:
     """Generate a markdown table for event entities."""
     if not entities:
         return "No event entities are currently implemented.\n"
@@ -631,9 +615,7 @@ def generate_event_table(
     table = "| " + " | ".join(headers) + " |\n"
     table += "|" + "|".join(["-" * 10 for _ in headers]) + "|\n"
 
-    for entity in sorted(
-        entities, key=lambda item: humanize_entity_name(item["name"], "event")
-    ):
+    for entity in sorted(entities, key=lambda item: humanize_entity_name(item["name"], "event")):
         name = humanize_entity_name(entity["name"], "event")
         description = get_entity_description(entity)
         category = get_entity_category(entity, all_classes)
@@ -675,15 +657,11 @@ def main():
     field_id_mapping: dict[str, str] = {}
     if data_field_sensor_file.exists():
         field_id_mapping.update(
-            extract_field_id_mapping(
-                data_field_sensor_file, "FIELD_ID_TO_SENSOR_CLASS"
-            )
+            extract_field_id_mapping(data_field_sensor_file, "FIELD_ID_TO_SENSOR_CLASS")
         )
     if position_sensor_file.exists():
         field_id_mapping.update(
-            extract_field_id_mapping(
-                position_sensor_file, "POSITION_FIELD_TO_SENSOR_CLASS"
-            )
+            extract_field_id_mapping(position_sensor_file, "POSITION_FIELD_TO_SENSOR_CLASS")
         )
 
     excluded_entities = {
@@ -704,11 +682,7 @@ def main():
             param_names = cls.get("init_param_names", set())
             for call in cls.get("super_init_calls", []):
                 args = call.get("args", [])
-                if (
-                    len(args) >= 3
-                    and isinstance(args[2], str)
-                    and args[2] not in param_names
-                ):
+                if len(args) >= 3 and isinstance(args[2], str) and args[2] not in param_names:
                     cls["field_id"] = args[2]
                     break
         if not cls.get("field_id"):
@@ -742,21 +716,15 @@ def main():
         "AutoPiAutoZeroDataFieldSensor",
         "AutoPiDataFieldBinarySensor",
     ]
-    base_classes = [
-        cls for name in base_class_order for cls in all_classes if cls["name"] == name
-    ]
+    base_classes = [cls for name in base_class_order for cls in all_classes if cls["name"] == name]
 
     data_field_sensors = [
-        s
-        for s in sensor_entities
-        if class_inherits(s, "AutoPiDataFieldSensorBase", all_classes)
+        s for s in sensor_entities if class_inherits(s, "AutoPiDataFieldSensorBase", all_classes)
     ]
     data_field_names = {sensor["name"] for sensor in data_field_sensors}
 
     integration_sensors = [
-        s
-        for s in sensor_entities
-        if not class_inherits(s, "AutoPiVehicleEntity", all_classes)
+        s for s in sensor_entities if not class_inherits(s, "AutoPiVehicleEntity", all_classes)
     ]
     vehicle_status_sensors = [
         s
@@ -785,9 +753,7 @@ These sensors provide information about the AutoPi integration itself:
 
 """
 
-    docs_content += generate_entity_table(
-        integration_sensors, "Integration", all_classes, "sensor"
-    )
+    docs_content += generate_entity_table(integration_sensors, "Integration", all_classes, "sensor")
 
     docs_content += """
 ### Vehicle Status & Trip Sensors
@@ -823,9 +789,7 @@ These sensors are created when the vehicle reports the corresponding telemetry f
         if not sensors:
             continue
         docs_content += f"#### {category} Sensors\n\n"
-        docs_content += generate_entity_table(
-            sensors, category, all_classes, "sensor"
-        )
+        docs_content += generate_entity_table(sensors, category, all_classes, "sensor")
         docs_content += "\n"
 
     if data_field_sensors:
@@ -897,9 +861,7 @@ The AutoPi integration uses the following base classes for entity implementation
 
             attrs = base_class.get("attributes", {})
             important_attrs = {
-                k: v
-                for k, v in attrs.items()
-                if k.startswith("_attr_") and k != "_attr_unique_id"
+                k: v for k, v in attrs.items() if k.startswith("_attr_") and k != "_attr_unique_id"
             }
             if important_attrs:
                 docs_content += "**Key Attributes:**\n"
@@ -1049,6 +1011,7 @@ Entities use appropriate state classes for statistics and energy tracking:
     print("\nSensor breakdown by file:")
     for file_name, count in sorted(sensor_files.items()):
         print(f"  {file_name}: {count} sensors")
+
 
 if __name__ == "__main__":
     main()

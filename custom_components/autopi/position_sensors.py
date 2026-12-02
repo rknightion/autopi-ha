@@ -24,9 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 class GPSAltitudeSensor(AutoPiDataFieldSensor):
     """GPS altitude sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -43,9 +41,7 @@ class GPSAltitudeSensor(AutoPiDataFieldSensor):
 class GPSSpeedSensor(AutoPiDataFieldSensor):
     """GPS speed sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -62,9 +58,7 @@ class GPSSpeedSensor(AutoPiDataFieldSensor):
 class GPSCourseSensor(AutoPiDataFieldSensor):
     """GPS course/heading sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -80,9 +74,7 @@ class GPSCourseSensor(AutoPiDataFieldSensor):
 class GPSSatellitesSensor(AutoPiDataFieldSensor):
     """GPS satellites sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -126,9 +118,7 @@ class GPSSatellitesSensor(AutoPiDataFieldSensor):
 class GPSPrecisionSensor(AutoPiDataFieldSensor):
     """GPS precision/position quality sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -155,9 +145,7 @@ class GPSPrecisionSensor(AutoPiDataFieldSensor):
 class GPSLatitudeSensor(AutoPiDataFieldSensor):
     """GPS latitude sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         # Call parent init with custom parameters
         super().__init__(
@@ -170,7 +158,9 @@ class GPSLatitudeSensor(AutoPiDataFieldSensor):
             entity_category=EntityCategory.DIAGNOSTIC,
         )
         # Override the unique_id suffix
-        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_vehicle_{vehicle_id}_data_field_track_pos_lat"
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_vehicle_{vehicle_id}_data_field_track_pos_lat"
+        )
 
     @property
     def native_value(self) -> float | None:
@@ -192,9 +182,7 @@ class GPSLatitudeSensor(AutoPiDataFieldSensor):
 class GPSLongitudeSensor(AutoPiDataFieldSensor):
     """GPS longitude sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         # Call parent init with custom parameters
         super().__init__(
@@ -207,7 +195,9 @@ class GPSLongitudeSensor(AutoPiDataFieldSensor):
             entity_category=EntityCategory.DIAGNOSTIC,
         )
         # Override the unique_id suffix
-        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_vehicle_{vehicle_id}_data_field_track_pos_lon"
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_vehicle_{vehicle_id}_data_field_track_pos_lon"
+        )
 
     @property
     def native_value(self) -> float | None:

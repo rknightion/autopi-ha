@@ -167,9 +167,7 @@ class TestGPSPositionSensors:
 
     def test_gps_latitude_sensor(self, mock_coordinator, mock_vehicle):
         """Test GPS latitude sensor."""
-        field = create_data_field(
-            "track.pos", "loc", {"lat": 51.264327, "lon": -1.085937}, "dict"
-        )
+        field = create_data_field("track.pos", "loc", {"lat": 51.264327, "lon": -1.085937}, "dict")
         mock_vehicle.data_fields = {"track.pos.loc": field}
         mock_coordinator.data = {"123": mock_vehicle}
 
@@ -181,9 +179,7 @@ class TestGPSPositionSensors:
 
     def test_gps_longitude_sensor(self, mock_coordinator, mock_vehicle):
         """Test GPS longitude sensor."""
-        field = create_data_field(
-            "track.pos", "loc", {"lat": 51.264327, "lon": -1.085937}, "dict"
-        )
+        field = create_data_field("track.pos", "loc", {"lat": 51.264327, "lon": -1.085937}, "dict")
         mock_vehicle.data_fields = {"track.pos.loc": field}
         mock_coordinator.data = {"123": mock_vehicle}
 
@@ -195,9 +191,7 @@ class TestGPSPositionSensors:
 
     def test_lat_lon_caching(self, mock_coordinator, mock_vehicle):
         """Test latitude/longitude sensors cache values properly."""
-        field = create_data_field(
-            "track.pos", "loc", {"lat": 51.264327, "lon": -1.085937}, "dict"
-        )
+        field = create_data_field("track.pos", "loc", {"lat": 51.264327, "lon": -1.085937}, "dict")
         mock_vehicle.data_fields = {"track.pos.loc": field}
         mock_coordinator.data = {"123": mock_vehicle}
 

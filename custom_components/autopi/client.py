@@ -121,9 +121,7 @@ class AutoPiClient:
             )
 
             # Convert API data to AutoPiVehicle objects
-            vehicles = [
-                AutoPiVehicle.from_api_data(vehicle_data) for vehicle_data in results
-            ]
+            vehicles = [AutoPiVehicle.from_api_data(vehicle_data) for vehicle_data in results]
 
             return vehicles
 
@@ -131,9 +129,7 @@ class AutoPiClient:
             _LOGGER.exception("Failed to fetch vehicles")
             raise
 
-    async def get_data_fields(
-        self, device_id: str, vehicle_id: int
-    ) -> dict[str, DataFieldValue]:
+    async def get_data_fields(self, device_id: str, vehicle_id: int) -> dict[str, DataFieldValue]:
         """Get all available data fields for a specific device and vehicle.
 
         Args:
@@ -148,9 +144,7 @@ class AutoPiClient:
             AutoPiConnectionError: If connection fails
             AutoPiAPIError: If API returns an error
         """
-        _LOGGER.debug(
-            "Fetching data fields for device %s, vehicle %d", device_id, vehicle_id
-        )
+        _LOGGER.debug("Fetching data fields for device %s, vehicle %d", device_id, vehicle_id)
 
         try:
             response = await self._request(
@@ -212,9 +206,7 @@ class AutoPiClient:
             AutoPiConnectionError: If connection fails
             AutoPiAPIError: If API returns an error
         """
-        _LOGGER.debug(
-            "Fetching trips for vehicle %d with page_size %d", vehicle_id, page_size
-        )
+        _LOGGER.debug("Fetching trips for vehicle %d with page_size %d", vehicle_id, page_size)
 
         try:
             params: dict[str, Any] = {
@@ -250,9 +242,7 @@ class AutoPiClient:
                     trip = AutoPiTrip.from_api_data(trip_data)
                     trips.append(trip)
                 except (KeyError, ValueError, TypeError) as err:
-                    _LOGGER.warning(
-                        "Failed to parse trip data: %s. Trip data: %s", err, trip_data
-                    )
+                    _LOGGER.warning("Failed to parse trip data: %s. Trip data: %s", err, trip_data)
                     continue
 
             return count, trips
@@ -304,9 +294,7 @@ class AutoPiClient:
             _LOGGER.exception("Failed to fetch fleet alerts")
             raise
 
-    async def get_device_events(
-        self, device_id: str, page_hits: int = 5
-    ) -> list[AutoPiEvent]:
+    async def get_device_events(self, device_id: str, page_hits: int = 5) -> list[AutoPiEvent]:
         """Get recent events for a specific device.
 
         Args:
@@ -386,9 +374,7 @@ class AutoPiClient:
             )
 
             if not isinstance(response, list):
-                _LOGGER.error(
-                    "Unexpected recent stats response type: %s", type(response)
-                )
+                _LOGGER.error("Unexpected recent stats response type: %s", type(response))
                 return []
 
             events: list[RecentStatEvent] = []
@@ -463,9 +449,7 @@ class AutoPiClient:
             )
 
             if not isinstance(response, list):
-                _LOGGER.error(
-                    "Unexpected charging sessions response type: %s", type(response)
-                )
+                _LOGGER.error("Unexpected charging sessions response type: %s", type(response))
                 return []
 
             sessions = []
@@ -477,9 +461,7 @@ class AutoPiClient:
             return sessions
 
         except Exception:
-            _LOGGER.exception(
-                "Failed to fetch charging sessions for vehicle %d", vehicle_id
-            )
+            _LOGGER.exception("Failed to fetch charging sessions for vehicle %d", vehicle_id)
             raise
 
     async def get_fleet_alerts_summary(self) -> FleetAlertSummary:
@@ -488,16 +470,12 @@ class AutoPiClient:
 
         response = await self._request("GET", FLEET_ALERTS_SUMMARY_ENDPOINT)
         if not isinstance(response, dict):
-            _LOGGER.error(
-                "Unexpected fleet alerts summary response: %s", type(response)
-            )
+            _LOGGER.error("Unexpected fleet alerts summary response: %s", type(response))
             return FleetAlertSummary(open=0, critical=0, high=0, medium=0, low=0)
 
         return FleetAlertSummary.from_api_data(response)
 
-    async def get_vehicle_alerts(
-        self, vehicle_id: int, page_size: int = 5
-    ) -> dict[str, Any]:
+    async def get_vehicle_alerts(self, vehicle_id: int, page_size: int = 5) -> dict[str, Any]:
         """Get alerts for a specific vehicle."""
         _LOGGER.debug("Fetching alerts for vehicle %d", vehicle_id)
         response = await self._request(
@@ -510,9 +488,7 @@ class AutoPiClient:
             return {"count": 0, "results": [], "page_size": page_size}
         return response
 
-    async def get_diagnostics(
-        self, device_id: str, page_hits: int = 5
-    ) -> dict[str, Any]:
+    async def get_diagnostics(self, device_id: str, page_hits: int = 5) -> dict[str, Any]:
         """Get diagnostic events for a device."""
         _LOGGER.debug("Fetching diagnostics for device %s", device_id)
         response = await self._request(
@@ -566,9 +542,7 @@ class AutoPiClient:
         _LOGGER.debug("Fetching fleet vehicle summary")
         response = await self._request("GET", FLEET_VEHICLE_SUMMARY_ENDPOINT)
         if not isinstance(response, dict):
-            _LOGGER.error(
-                "Unexpected fleet vehicle summary response: %s", type(response)
-            )
+            _LOGGER.error("Unexpected fleet vehicle summary response: %s", type(response))
             return FleetVehicleSummary(
                 all_vehicles=0,
                 active_now=0,
@@ -585,9 +559,7 @@ class AutoPiClient:
                 return default
 
         return FleetVehicleSummary(
-            all_vehicles=_safe_int(
-                response.get("all", response.get("all_vehicles", 0))
-            ),
+            all_vehicles=_safe_int(response.get("all", response.get("all_vehicles", 0))),
             active_now=_safe_int(
                 response.get("active_now", response.get("active_vehicles_now", 0))
             ),
@@ -610,9 +582,7 @@ class AutoPiClient:
         event_type: str | None = None,
     ) -> list[dict[str, Any]]:
         """Get event histogram buckets."""
-        _LOGGER.debug(
-            "Fetching events histogram for device %s (tag: %s)", device_id, filter_tag
-        )
+        _LOGGER.debug("Fetching events histogram for device %s (tag: %s)", device_id, filter_tag)
         params: dict[str, Any] = {
             "device_id": device_id,
             "start_utc": start_utc,
@@ -765,9 +735,7 @@ class AutoPiClient:
 
         if params:
             # Log params but filter out any sensitive data
-            safe_params = {
-                k: v for k, v in params.items() if k not in ["api_key", "token"]
-            }
+            safe_params = {k: v for k, v in params.items() if k not in ["api_key", "token"]}
             _LOGGER.debug("Request params: %s", safe_params)
 
         try:
@@ -794,9 +762,7 @@ class AutoPiClient:
 
                 if response.status == 429:
                     _LOGGER.warning("Rate limit exceeded")
-                    raise AutoPiRateLimitError(
-                        "Rate limit exceeded", status_code=response.status
-                    )
+                    raise AutoPiRateLimitError("Rate limit exceeded", status_code=response.status)
 
                 if response.status >= 500:
                     _LOGGER.error("Server error %d: %s", response.status, response_text)
@@ -809,9 +775,7 @@ class AutoPiClient:
                             MAX_RETRIES,
                         )
                         await asyncio.sleep(RETRY_DELAY * (retry_count + 1))
-                        return await self._request(
-                            method, endpoint, data, params, retry_count + 1
-                        )
+                        return await self._request(method, endpoint, data, params, retry_count + 1)
 
                     raise AutoPiAPIError(
                         f"Server error: {response.status}",
@@ -821,13 +785,9 @@ class AutoPiClient:
 
                 if response.status >= 400:
                     if response.status == 404:
-                        _LOGGER.debug(
-                            "Resource not found (%s): %s", endpoint, response_text
-                        )
+                        _LOGGER.debug("Resource not found (%s): %s", endpoint, response_text)
                     else:
-                        _LOGGER.error(
-                            "Client error %d: %s", response.status, response_text
-                        )
+                        _LOGGER.error("Client error %d: %s", response.status, response_text)
                     raise AutoPiAPIError(
                         f"Client error: {response.status}",
                         status_code=response.status,
@@ -841,9 +801,7 @@ class AutoPiClient:
                 try:
                     return await response.json()
                 except Exception as err:
-                    _LOGGER.exception(
-                        "Failed to parse JSON response: %s", response_text
-                    )
+                    _LOGGER.exception("Failed to parse JSON response: %s", response_text)
                     raise AutoPiAPIError(
                         "Invalid JSON response from API",
                         data={"response": response_text},
@@ -868,13 +826,9 @@ class AutoPiClient:
                     MAX_RETRIES,
                 )
                 await asyncio.sleep(RETRY_DELAY * (retry_count + 1))
-                return await self._request(
-                    method, endpoint, data, params, retry_count + 1
-                )
+                return await self._request(method, endpoint, data, params, retry_count + 1)
 
-            raise AutoPiConnectionError(
-                f"Failed to connect to AutoPi API: {err}"
-            ) from err
+            raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {err}") from err
 
         except Exception as err:
             _LOGGER.exception("Unexpected error during %s %s", method, url)
