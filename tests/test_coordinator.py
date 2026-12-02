@@ -313,7 +313,11 @@ class TestAutoPiDataUpdateCoordinator:
                 flows = list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
                 assert len(flows) == 1
                 assert flows[0]["step_id"] == "reauth_confirm"
-                async_fire_time_changed(hass, datetime.now(UTC) + coordinator.update_interval * 2)
+                # This coordinator always sets an interval, though HA's base allows None.
+                async_fire_time_changed(
+                    hass,
+                    datetime.now(UTC) + coordinator.update_interval * 2,  # ty: ignore[unsupported-operator]
+                )
                 await hass.async_block_till_done()
                 assert mock_client.get_vehicles.await_count == 1
                 assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)

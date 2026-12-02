@@ -40,11 +40,14 @@ def ast_value(node: ast.AST | None) -> Any:
     if isinstance(node, ast.Tuple):
         return [ast_value(item) for item in node.elts]
     if isinstance(node, ast.Dict):
-        return {ast_value(key): ast_value(value) for key, value in zip(node.keys, node.values)}
+        return {
+            ast_value(key): ast_value(value)
+            for key, value in zip(node.keys, node.values, strict=False)
+        }
     if hasattr(ast, "unparse"):
         try:
             return ast.unparse(node)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - Keep the fallback for any AST unparse failure.
             pass
     return str(node)
 
@@ -98,17 +101,20 @@ def split_camel_case(name: str) -> list[str]:
 def humanize_entity_name(class_name: str, entity_type: str) -> str:
     """Convert class name to a human-readable label."""
     name = class_name
-    if name.startswith("AutoPi"):
-        name = name[len("AutoPi") :]
+    name = name.removeprefix("AutoPi")
 
     words = [ACRONYMS.get(word, word) for word in split_camel_case(name)]
 
     if entity_type == "event" and words and words[-1] == "Entity":
         words = words[:-1]
 
-    if entity_type in {"sensor", "binary_sensor"} and words and words[-1] == "Sensor":
-        if words != ["Vehicle", "Sensor"]:
-            words = words[:-1]
+    if (
+        entity_type in {"sensor", "binary_sensor"}
+        and words
+        and words[-1] == "Sensor"
+        and words != ["Vehicle", "Sensor"]
+    ):
+        words = words[:-1]
 
     if entity_type == "binary_sensor" and words and words[-1] == "Binary":
         words = words[:-1]
@@ -121,7 +127,7 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
     try:
         with open(file_path, encoding="utf-8") as f:
             content = f.read()
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Report and skip unreadable source files.
         print(f"Error reading {file_path}: {e}")
         return []
 
@@ -135,7 +141,7 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
 
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
-            class_info = {
+            class_info: dict[str, Any] = {
                 "name": node.name,
                 "docstring": ast.get_docstring(node),
                 "attributes": {},
@@ -446,7 +452,9 @@ def extract_field_id_mapping(file_path: Path, mapping_name: str) -> dict[str, st
                 for target in node.targets:
                     if isinstance(target, ast.Name) and target.id == mapping_name:
                         if isinstance(node.value, ast.Dict):
-                            for key_node, value_node in zip(node.value.keys, node.value.values):
+                            for key_node, value_node in zip(
+                                node.value.keys, node.value.values, strict=False
+                            ):
                                 field_id = ast_value(key_node)
                                 if isinstance(value_node, ast.Name):
                                     mapping[value_node.id] = str(field_id)
@@ -455,7 +463,7 @@ def extract_field_id_mapping(file_path: Path, mapping_name: str) -> dict[str, st
                                         if isinstance(element, ast.Name):
                                             mapping[element.id] = str(field_id)
                         return mapping
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Report extraction failures and keep the mapping found so far.
         print(f"Failed to extract field ID mapping from {file_path}: {e}")
 
     return mapping

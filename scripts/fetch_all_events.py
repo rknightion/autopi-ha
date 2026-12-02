@@ -70,7 +70,7 @@ async def fetch_all_events() -> list[dict[str, Any]]:
                 await asyncio.sleep(0.1)
 
             except Exception as e:
-                logger.exception(f"Error fetching page {page_num}: {e}")
+                logger.exception(f"Error fetching page {page_num}: {e}")  # noqa: TRY401 - Keep the one-line error message as well as the traceback.
                 break
 
     return all_events
@@ -115,7 +115,7 @@ async def main():
     events = await fetch_all_events()
 
     # Save raw events
-    with open("autopi_events_raw.json", "w") as f:
+    with open("autopi_events_raw.json", "w") as f:  # noqa: ASYNC230 - Standalone CLI; no concurrent work remains after the fetch.
         json.dump(events, f, indent=2)
     logger.info(f"Saved {len(events)} events to autopi_events_raw.json")
 
@@ -123,7 +123,7 @@ async def main():
     analysis = analyze_event_types(events)
 
     # Save analysis
-    with open("autopi_events_analysis.json", "w") as f:
+    with open("autopi_events_analysis.json", "w") as f:  # noqa: ASYNC230 - Standalone CLI; no concurrent work remains after the fetch.
         json.dump(analysis, f, indent=2)
     logger.info("Saved analysis to autopi_events_analysis.json")
 

@@ -207,7 +207,7 @@ class AutoZeroManager:
                 )
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Failed to save auto-zero state to storage: %s",
                 str(e),
                 exc_info=True,
@@ -353,7 +353,7 @@ class AutoZeroManager:
                 return False
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error evaluating auto-zero for %s on vehicle %s: %s",
                 metric_id,
                 vehicle_id,
@@ -390,7 +390,7 @@ class AutoZeroManager:
                 )
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error during auto-zero cleanup: %s",
                 str(e),
                 exc_info=True,

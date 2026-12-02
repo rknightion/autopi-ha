@@ -1,0 +1,8 @@
+id: autopi-endpoint-constant
+valid:
+  - 'await self._request("GET", POSITIONS_ENDPOINT)'
+  - 'await self._request("GET", endpoint)'
+invalid:
+  - 'await self._request("GET", "/positions/", params=params)'
+  - 'await self._request("GET", endpoint="/positions/")'
+  - 'await self._request("GET", f"/vehicles/{vehicle}/positions/")'

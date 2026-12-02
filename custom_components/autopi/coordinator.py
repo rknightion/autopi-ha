@@ -51,6 +51,7 @@ from .types import (
     RfidEvent,
     SimplifiedEvent,
     VehiclePosition,
+    parse_api_datetime,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -933,12 +934,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     continue
                 if "enter" in key and last_entered is None:
                     try:
-                        last_entered = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                        last_entered = parse_api_datetime(value)
                     except ValueError:
                         continue
                 if "exit" in key and last_exited is None:
                     try:
-                        last_exited = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                        last_exited = parse_api_datetime(value)
                     except ValueError:
                         continue
 
@@ -962,7 +963,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             ts_value = bucket.get("ts") or bucket.get("start") or bucket.get("timestamp")
             if ts_value:
                 try:
-                    ts = datetime.fromisoformat(str(ts_value).replace("Z", "+00:00"))
+                    ts = parse_api_datetime(str(ts_value))
                 except ValueError:
                     continue
                 if ts >= cutoff:
@@ -1047,9 +1048,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return None
         if session.end is None:
             return True
-        if session.state and session.state.lower() in {"charging", "active"}:
-            return True
-        return False
+        return bool(session.state and session.state.lower() in {"charging", "active"})
 
     def get_vehicle_charging_info(self, vehicle_id: str) -> dict[str, Any]:
         """Return charging info for a vehicle."""
@@ -1546,12 +1545,10 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                                 from_timestamp,
                                 stat_type="event",
                             )
-                            if events:
-                                if (
-                                    latest_event is None
-                                    or events[0].timestamp > latest_event.timestamp
-                                ):
-                                    latest_event = events[0]
+                            if events and (
+                                latest_event is None or events[0].timestamp > latest_event.timestamp
+                            ):
+                                latest_event = events[0]
                         except AutoPiAPIError as err:
                             self._failed_api_calls += 1
                             if err.status_code == 404:
@@ -1642,7 +1639,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
         except Exception as err:
             self._failed_api_calls += 1
             self._last_update_duration = self.hass.loop.time() - start_time
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Unexpected error fetching data fields (update #%d, %.1f%% success rate): %s",
                 self._update_count,
                 self.success_rate,
@@ -1878,7 +1875,7 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
         except Exception as err:
             self._failed_api_calls += 1
             self._last_update_duration = self.hass.loop.time() - start_time
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Unexpected error fetching trip data: %s",
                 err,
                 exc_info=True,

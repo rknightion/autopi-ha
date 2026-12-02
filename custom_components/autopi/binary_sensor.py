@@ -106,7 +106,7 @@ class BatteryChargingStateBinarySensor(AutoPiDataFieldBinarySensor):
         )
 
     @property
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return true if battery is charging."""
         field_data = self._get_field_data()
         if field_data is None:
@@ -145,7 +145,7 @@ class IgnitionRunningBinarySensor(AutoPiDataFieldBinarySensor):
         )
 
     @property
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return true if ignition is on."""
         field_data = self._get_field_data()
         if field_data is None:
@@ -177,7 +177,7 @@ class MovementBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
         self._attr_icon = "mdi:car-traction-control"
 
     @property
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return true if vehicle is moving."""
         movement = self.coordinator.get_vehicle_movement(self._vehicle_id)
         if movement is not None:
@@ -206,7 +206,7 @@ class ChargingInProgressBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
         self._attr_icon = "mdi:battery-charging"
 
     @property
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return true if charging is in progress."""
         return self.coordinator.get_vehicle_charging_state(self._vehicle_id)
 
@@ -230,7 +230,7 @@ class TrackerOnlineBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
         self._attr_icon = "mdi:access-point"
 
     @property
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return true if tracker is online."""
         last_comm = self.coordinator.get_last_communication(self._vehicle_id)
         if last_comm is None:

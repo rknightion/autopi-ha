@@ -1,0 +1,7 @@
+id: autopi-auth-header
+valid:
+  - 'headers = {"Authorization": f"APIToken {key}"}'
+  - 'headers = {"X-Unrelated": f"Bearer {key}"}'
+invalid:
+  - 'headers = {"Authorization": f"Bearer {key}"}'
+  - "headers = {'Authorization': f'Token {key}'}"

@@ -1,0 +1,9 @@
+id: autopi-polling-option
+language: Python
+severity: error
+message: Use update_interval_fast as the only configurable polling interval; medium and slow options are test fixtures only.
+files:
+  - custom_components/autopi/**/*.py
+rule:
+  kind: string
+  regex: '^["'']update_interval_(medium|slow)["'']$'

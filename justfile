@@ -7,8 +7,8 @@ default:
 # install toolchain and dependencies into the repo-local environment
 setup:
     uv sync --all-extras --locked
-    uv run pre-commit install
-    uv run pre-commit install --hook-type commit-msg
+    uv run --locked pre-commit install
+    uv run --locked pre-commit install --hook-type commit-msg
 
 # Prepare locked development dependencies for Cursor Cloud.
 [group('dev')]
@@ -18,29 +18,30 @@ cloud-bootstrap:
 # format code in place
 [group('check')]
 fmt:
-    uv run ruff format custom_components tests
-    uv run ruff check --fix custom_components tests
+    uv run --locked ruff check --fix custom_components scripts tests
+    uv run --locked ruff format custom_components scripts tests
     just --fmt
 
 # verify formatting without mutating
 [group('check')]
 [no-exit-message]
 fmt-check:
-    uv run ruff format --check custom_components tests
+    uv run --locked ruff format --check custom_components scripts tests
     just --fmt --check
 
 # run static analysis
 [group('check')]
 [no-exit-message]
 lint:
-    uv run ruff check custom_components tests
-    uv run bandit -r custom_components
+    uv run --locked ruff check custom_components scripts tests
+    uv run --locked ast-grep scan custom_components
+    uv run --locked bandit -r custom_components
 
-# run mypy type checking
+# run ty type checking
 [group('check')]
 [no-exit-message]
 typecheck:
-    uv run mypy custom_components
+    uv run --locked ty check custom_components scripts tests
 
 # run the test suite, optionally filtered with `filter=...`
 [group('check')]
@@ -48,10 +49,11 @@ typecheck:
 test filter="":
     #!/usr/bin/env bash
     set -euo pipefail
+    uv run --locked ast-grep test
     if [ -n "{{ filter }}" ]; then
-        uv run pytest -k "{{ filter }}" -vv
+        uv run --locked pytest -k "{{ filter }}" -vv
     else
-        uv run pytest -vv
+        uv run --locked pytest -vv
     fi
 
 # run the full local gate
@@ -66,7 +68,7 @@ deps-update:
 # regenerate entity documentation from code
 [group('gen')]
 docgen:
-    uv run python scripts/generate_docs.py
+    uv run --locked python scripts/generate_docs.py
 
 # start a local Home Assistant instance for manual testing
 [group('dev')]
@@ -84,7 +86,7 @@ build:
 [confirm('remove build/dist/coverage/cache artifacts?')]
 [group('dev')]
 clean:
-    rm -rf build/ dist/ *.egg-info .coverage htmlcov/ .pytest_cache/ .mypy_cache/ .ruff_cache/ coverage.xml bandit-report.json
+    rm -rf build/ dist/ *.egg-info .coverage htmlcov/ .pytest_cache/ .ruff_cache/ coverage.xml bandit-report.json
     find . -type d -name "__pycache__" -exec rm -rf {} +
 
 # GitHub issues and the rknightion Project; maintainers only (needs the tracker tools and credentials)

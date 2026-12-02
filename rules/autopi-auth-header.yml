@@ -1,0 +1,15 @@
+id: autopi-auth-header
+language: Python
+severity: error
+message: Use APIToken for the AutoPi Authorization header, not Bearer or Token.
+files:
+  - custom_components/autopi/client.py
+rule:
+  pattern:
+    context: '{$KEY: $VALUE}'
+    selector: pair
+constraints:
+  KEY:
+    regex: '^["'']Authorization["'']$'
+  VALUE:
+    regex: '^[fF]?["''](?:Bearer|Token) '
