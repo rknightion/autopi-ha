@@ -316,7 +316,7 @@ class TestAutoPiDataUpdateCoordinator:
                 # This coordinator always sets an interval, though HA's base allows None.
                 async_fire_time_changed(
                     hass,
-                    datetime.now(UTC) + coordinator.update_interval * 2,  # ty: ignore[unsupported-operator]
+                    datetime.now(UTC) + coordinator.update_interval * 2,
                 )
                 await hass.async_block_till_done()
                 assert mock_client.get_vehicles.await_count == 1

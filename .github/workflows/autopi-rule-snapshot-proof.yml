@@ -1,0 +1,37 @@
+name: AutoPi rule snapshot proof
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    if: github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'run-20261202-1/py-autopi-canary-b'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 525506b68f08159b36c226d2b3c4d21d6f8f9e92
+          persist-credentials: false
+      - uses: rknightion/.github/.github/actions/setup-uv@bd1afed34c6e9f33f4d91b4ec90ba1ebbe6bc5b0 # v1.42.0
+      - name: Generate synthetic rule snapshots with the pinned CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 525506b68f08159b36c226d2b3c4d21d6f8f9e92
+          uv sync --locked --no-install-project
+          uv run --locked --no-sync ast-grep test --update-all
+          git diff --exit-code
+          mapfile -t generated < <(git status --porcelain --untracked-files=all | awk '$1 == "??" { print $2 }')
+          [[ ${#generated[@]} == 4 ]]
+          for path in "${generated[@]}"; do
+            [[ "$path" == rule-tests/* && -f "$path" ]]
+            printf 'SNAPSHOT %s %s ' "$path" "$(sha256sum "$path" | cut -d ' ' -f 1)"
+            base64 -w0 "$path"
+            printf '\n'
+          done
