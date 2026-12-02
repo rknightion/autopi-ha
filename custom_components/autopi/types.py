@@ -9,6 +9,11 @@ from typing import Any, TypedDict
 from homeassistant.config_entries import ConfigEntry
 
 
+def parse_api_datetime(value: str) -> datetime:
+    """Parse an API timestamp with the integration's existing Z normalisation."""
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))  # noqa: FURB162 - Preserve rejection of Z as a date-time separator.
+
+
 class VehicleData(TypedDict):
     """TypedDict for vehicle data from API."""
 
@@ -99,7 +104,7 @@ class VehiclePosition:
     def from_api_data(cls, data: PositionData) -> VehiclePosition:
         """Create VehiclePosition from API data."""
         return cls(
-            timestamp=datetime.fromisoformat(data["ts"].replace("Z", "+00:00")),
+            timestamp=parse_api_datetime(data["ts"]),
             latitude=data["location"]["lat"],
             longitude=data["location"]["lon"],
             altitude=data["altitude"],
@@ -270,7 +275,7 @@ class DataFieldValue:
             frequency=data["frequency"],
             value_type=data["type"],
             title=data["title"],
-            last_seen=datetime.fromisoformat(data["last_seen"].replace("Z", "+00:00")),
+            last_seen=parse_api_datetime(data["last_seen"]),
             last_value=data["last_value"],
             description=data["description"],
             last_update=now,
@@ -317,9 +322,7 @@ class AutoPiTrip:
         elif duration_str is None and data.get("state") in ("in_progress", "started"):
             # For in-progress trips, calculate duration from start time
             try:
-                start_time = datetime.fromisoformat(
-                    data["start_time_utc"].replace("Z", "+00:00")
-                )
+                start_time = parse_api_datetime(data["start_time_utc"])
                 duration_seconds = int(
                     (datetime.now(start_time.tzinfo) - start_time).total_seconds()
                 )
@@ -343,12 +346,10 @@ class AutoPiTrip:
         end_time_str = data.get("end_time_utc", "")
         if end_time_str and end_time_str.strip():  # Check for non-empty string
             try:
-                end_time = datetime.fromisoformat(end_time_str.replace("Z", "+00:00"))
+                end_time = parse_api_datetime(end_time_str)
             except ValueError:
                 # If parsing fails, use start time as fallback
-                end_time = datetime.fromisoformat(
-                    data["start_time_utc"].replace("Z", "+00:00")
-                )
+                end_time = parse_api_datetime(data["start_time_utc"])
 
         # Handle end position - can be None for in-progress trips
         end_lat = 0.0
@@ -372,9 +373,7 @@ class AutoPiTrip:
 
         return cls(
             trip_id=data["id"],
-            start_time=datetime.fromisoformat(
-                data["start_time_utc"].replace("Z", "+00:00")
-            ),
+            start_time=parse_api_datetime(data["start_time_utc"]),
             end_time=end_time,
             start_lat=float(data["start_position_lat"]),
             start_lng=float(data["start_position_lng"]),
@@ -480,7 +479,7 @@ class AutoPiEvent:
             merged_data.update(data_item)
 
         return cls(
-            timestamp=datetime.fromisoformat(data["ts"].replace("Z", "+00:00")),
+            timestamp=parse_api_datetime(data["ts"]),
             tag=data["tag"],
             area=data["area"],
             event_type=data["event"],
@@ -504,7 +503,7 @@ class RecentStatEvent:
         if not timestamp:
             return None
         try:
-            parsed_ts = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            parsed_ts = parse_api_datetime(timestamp)
         except ValueError:
             return None
         return cls(
@@ -531,7 +530,7 @@ class DeviceMostRecentPosition:
         last_comm_raw = data.get("last_communication")
         if last_comm_raw:
             try:
-                last_comm = datetime.fromisoformat(last_comm_raw.replace("Z", "+00:00"))
+                last_comm = parse_api_datetime(last_comm_raw)
             except ValueError:
                 last_comm = None
 
@@ -571,7 +570,7 @@ class ChargingSession:
             if not value:
                 return None
             try:
-                return datetime.fromisoformat(value.replace("Z", "+00:00"))
+                return parse_api_datetime(value)
             except ValueError:
                 return None
 
@@ -581,9 +580,7 @@ class ChargingSession:
             parts = duration_raw.split(":")
             if len(parts) == 3:
                 try:
-                    duration_seconds = (
-                        int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
-                    )
+                    duration_seconds = int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
                 except ValueError:
                     duration_seconds = None
 
@@ -634,7 +631,7 @@ class DtcEntry:
         occurred_raw = data.get("occurred_at_utc") or data.get("occurred_at")
         if occurred_raw:
             try:
-                occurred = datetime.fromisoformat(occurred_raw.replace("Z", "+00:00"))
+                occurred = parse_api_datetime(occurred_raw)
             except ValueError:
                 occurred = None
         return cls(
@@ -681,7 +678,7 @@ class SimplifiedEvent:
         if not ts:
             return None
         try:
-            timestamp = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            timestamp = parse_api_datetime(ts)
         except ValueError:
             return None
         return cls(
@@ -710,7 +707,7 @@ class RfidEvent:
         if not ts:
             return None
         try:
-            timestamp = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            timestamp = parse_api_datetime(ts)
         except ValueError:
             return None
         user = data.get("user") or {}

@@ -1,0 +1,26 @@
+id: autopi-endpoint-constant
+language: Python
+severity: error
+message: Declare the AutoPi endpoint path as a Final constant in const.py and pass that constant to _request.
+files:
+  - custom_components/autopi/client.py
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        pattern: self._request
+    - has:
+        field: arguments
+        has:
+          any:
+            - kind: string
+              nthChild: 2
+            - kind: keyword_argument
+              all:
+                - has:
+                    field: name
+                    regex: '^endpoint$'
+                - has:
+                    field: value
+                    kind: string

@@ -74,7 +74,7 @@ class AutoPiVehicleEvent(AutoPiVehicleEntity, EventEntity):
         ]
 
     @property
-    def name(self) -> str:
+    def name(self) -> str:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the name of the entity."""
         return "Events"
 
@@ -143,7 +143,7 @@ class AutoPiVehicleEvent(AutoPiVehicleEntity, EventEntity):
                     )
 
             except Exception as e:
-                _LOGGER.error(
+                _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                     "Error handling event for vehicle %s: %s",
                     self._vehicle_id,
                     str(e),
@@ -190,7 +190,7 @@ class AutoPiSimplifiedEventEntity(AutoPiVehicleEntity, EventEntity):
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_event_types = ["simplified_event"]
+    _attr_event_types = ["simplified_event"]  # noqa: RUF012 - HA reads this class-level list; docgen reads the assignment.
 
     def __init__(
         self,
@@ -202,7 +202,7 @@ class AutoPiSimplifiedEventEntity(AutoPiVehicleEntity, EventEntity):
         self._attr_translation_key = "simplified_events"
 
     @property
-    def name(self) -> str:
+    def name(self) -> str:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the name of the entity."""
         return "Simplified Events"
 
@@ -240,7 +240,7 @@ class AutoPiDtcEventEntity(AutoPiVehicleEntity, EventEntity):
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_event_types = ["dtc"]
+    _attr_event_types = ["dtc"]  # noqa: RUF012 - HA reads this class-level list; docgen reads the assignment.
 
     def __init__(
         self,
@@ -252,7 +252,7 @@ class AutoPiDtcEventEntity(AutoPiVehicleEntity, EventEntity):
         self._attr_translation_key = "dtc_events"
 
     @property
-    def name(self) -> str:
+    def name(self) -> str:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the name of the entity."""
         return "DTC Events"
 
@@ -278,9 +278,7 @@ class AutoPiDtcEventEntity(AutoPiVehicleEntity, EventEntity):
             )
             self.async_write_ha_state()
 
-        self.async_on_remove(
-            self.hass.bus.async_listen(f"{DOMAIN}_dtc_event", _handle_event)
-        )
+        self.async_on_remove(self.hass.bus.async_listen(f"{DOMAIN}_dtc_event", _handle_event))
 
 
 class AutoPiRfidEventEntity(AutoPiVehicleEntity, EventEntity):
@@ -288,7 +286,7 @@ class AutoPiRfidEventEntity(AutoPiVehicleEntity, EventEntity):
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_event_types = ["rfid_event"]
+    _attr_event_types = ["rfid_event"]  # noqa: RUF012 - HA reads this class-level list; docgen reads the assignment.
 
     def __init__(
         self,
@@ -300,7 +298,7 @@ class AutoPiRfidEventEntity(AutoPiVehicleEntity, EventEntity):
         self._attr_translation_key = "rfid_events"
 
     @property
-    def name(self) -> str:
+    def name(self) -> str:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the name of the entity."""
         return "RFID Events"
 
@@ -327,9 +325,7 @@ class AutoPiRfidEventEntity(AutoPiVehicleEntity, EventEntity):
             )
             self.async_write_ha_state()
 
-        self.async_on_remove(
-            self.hass.bus.async_listen(f"{DOMAIN}_rfid_event", _handle_event)
-        )
+        self.async_on_remove(self.hass.bus.async_listen(f"{DOMAIN}_rfid_event", _handle_event))
 
 
 async def async_setup_entry(
@@ -362,9 +358,7 @@ async def async_setup_entry(
                     vehicle_id=vehicle_id,
                 )
             )
-            if coordinator.is_endpoint_supported(
-                ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id
-            ):
+            if coordinator.is_endpoint_supported(ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id):
                 entities.append(
                     AutoPiSimplifiedEventEntity(
                         coordinator=coordinator,

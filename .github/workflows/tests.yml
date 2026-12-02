@@ -22,51 +22,6 @@ env:
   PYTHON_VERSION: "3.14"
 
 jobs:
-  # Run all linting, formatting, and static analysis checks via just
-  lint-and-scan:
-    permissions:
-      contents: read # for actions/checkout to fetch code
-      security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
-      actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
-
-    runs-on: ubuntu-latest
-    name: Linting and Formatting
-    timeout-minutes: 5
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          activate-environment: true
-          enable-cache: true
-
-      - name: Set up just
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      - name: Install dependencies
-        run: just setup
-
-      - name: Check formatting
-        run: just fmt-check
-
-      - name: Run linting
-        run: just lint
-
-      - name: Run type checking
-        run: just typecheck
-
   # Check with Home Assistant's hassfest
   hassfest:
     permissions:
@@ -99,13 +54,13 @@ jobs:
         with:
           category: integration
 
-  # Test the integration
+  # Run the same non-mutating gate as local development.
   pytest:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    name: Run Tests
-    timeout-minutes: 5
+    name: Python checks and tests
+    timeout-minutes: 10
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,11 +73,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          activate-environment: true
-          enable-cache: true
+        uses: rknightion/.github/.github/actions/setup-uv@bd1afed34c6e9f33f4d91b4ec90ba1ebbe6bc5b0 # v1.42.0
 
       - name: Set up just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
@@ -130,12 +81,12 @@ jobs:
           just-version: '1.59.0'
 
       - name: Install dependencies
-        run: just setup
+        run: uv sync --locked
 
       - name: Create Home Assistant config directory
         run: mkdir -p /tmp/homeassistant
 
-      - name: Run tests with coverage
+      - name: Run Python checks and tests with coverage
         env:
           # Set Python path to include the workspace
           PYTHONPATH: ${{ github.workspace }}
@@ -150,7 +101,7 @@ jobs:
           # Ensure proper locale
           LC_ALL: C.UTF-8
           LANG: C.UTF-8
-        run: just test
+        run: just check
 
       # Coverage reports are generated locally (see htmlcov/ directory)
       # Uncomment below to upload to Codecov (requires CODECOV_TOKEN secret)
@@ -209,10 +160,9 @@ jobs:
     runs-on: ubuntu-latest
     name: ci-success
     timeout-minutes: 5
-    # All four jobs are gated: hassfest + hacs were added once the strings.json URL violation was fixed.
+    # The Python gate, Home Assistant validation and pull request checks are required.
     if: always()
     needs:
-      - lint-and-scan
       - pytest
       - hassfest
       - hacs

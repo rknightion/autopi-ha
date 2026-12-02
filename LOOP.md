@@ -12,6 +12,10 @@ is `fmt-check lint typecheck test`; hosted CI runs it, plus hassfest and HACS va
 Lanes run none of them on the host: the proof for `manifest.json`, `hacs.json` or the integration layout
 is that CI run. Always `uv run`, never a bare `python` or `pytest`.
 
+Release Please versions the distributed integration in its manifest; the uv project metadata is not
+currently versioned by Release Please. If that changes, update the matching lockfile entry on the
+release PR head too.
+
 The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (maintainers only).
 
 ## Queue

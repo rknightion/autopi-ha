@@ -56,9 +56,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
         entity_category: EntityCategory | None = None,
     ) -> None:
         """Initialize the data field sensor."""
-        super().__init__(
-            coordinator, vehicle_id, f"data_field_{field_id.replace('.', '_')}"
-        )
+        super().__init__(coordinator, vehicle_id, f"data_field_{field_id.replace('.', '_')}")
         self._field_id = field_id
         self._attr_name = name
         self._attr_icon = icon
@@ -79,7 +77,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
         )
 
     @property
-    def native_value(self) -> Any:
+    def native_value(self) -> Any:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the sensor value."""
         try:
             # Check if auto-zero is enabled and this metric supports it
@@ -93,9 +91,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
 
                     # Special handling: If metric is already marked as zeroed in storage
                     # but we haven't fetched data yet, return 0 immediately
-                    if auto_zero_manager.is_metric_zeroed(
-                        self._vehicle_id, self._field_id
-                    ):
+                    if auto_zero_manager.is_metric_zeroed(self._vehicle_id, self._field_id):
                         field_data = self._get_field_data()
                         if field_data is None:
                             _LOGGER.debug(
@@ -117,9 +113,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
                     self._attr_name,
                     self._vehicle_id,
                     field_data.last_value,
-                    field_data.last_seen.isoformat()
-                    if field_data.last_seen
-                    else "None",
+                    field_data.last_seen.isoformat() if field_data.last_seen else "None",
                 )
 
                 # Check if auto-zero should be applied
@@ -157,19 +151,17 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             if (
                 self._last_known_value is not None
                 and self._last_update_time is not None
+                and datetime.now(UTC) - self._last_update_time
+                < timedelta(minutes=DATA_FIELD_TIMEOUT_MINUTES)
             ):
-                if datetime.now(UTC) - self._last_update_time < timedelta(
-                    minutes=DATA_FIELD_TIMEOUT_MINUTES
-                ):
-                    _LOGGER.debug(
-                        "[SENSOR CACHE] Using cached value %s for sensor %s on vehicle %s (last update: %.1f min ago)",
-                        self._last_known_value,
-                        self._attr_name,
-                        self._vehicle_id,
-                        (datetime.now(UTC) - self._last_update_time).total_seconds()
-                        / 60,
-                    )
-                    return self._last_known_value
+                _LOGGER.debug(
+                    "[SENSOR CACHE] Using cached value %s for sensor %s on vehicle %s (last update: %.1f min ago)",
+                    self._last_known_value,
+                    self._attr_name,
+                    self._vehicle_id,
+                    (datetime.now(UTC) - self._last_update_time).total_seconds() / 60,
+                )
+                return self._last_known_value
 
             _LOGGER.debug(
                 "[SENSOR] No value available for sensor %s on vehicle %s (no data, no cache)",
@@ -179,7 +171,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             return None
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error getting value for sensor %s on vehicle %s: %s",
                 self._attr_name,
                 self._vehicle_id,
@@ -201,13 +193,12 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             return True
 
         # Check if we have stale data within timeout
-        if self._last_known_value is not None and self._last_update_time is not None:
-            if datetime.now(UTC) - self._last_update_time < timedelta(
-                minutes=DATA_FIELD_TIMEOUT_MINUTES
-            ):
-                return True
-
-        return False
+        return (
+            self._last_known_value is not None
+            and self._last_update_time is not None
+            and datetime.now(UTC) - self._last_update_time
+            < timedelta(minutes=DATA_FIELD_TIMEOUT_MINUTES)
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -240,9 +231,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
         # Add detailed auto-zero status if enabled
         if self._field_id in AUTO_ZERO_METRICS:
             auto_zero_manager = get_auto_zero_manager()
-            auto_zero_status = auto_zero_manager.get_metric_status(
-                self._vehicle_id, self._field_id
-            )
+            auto_zero_status = auto_zero_manager.get_metric_status(self._vehicle_id, self._field_id)
             # Remove the redundant auto_zero_enabled from status since we already added it
             auto_zero_status.pop("auto_zero_enabled", None)
 
@@ -250,9 +239,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             if "zeroed_at" in auto_zero_status:
                 attrs["auto_zero_last_zeroed"] = auto_zero_status.pop("zeroed_at")
             if "cooldown_until" in auto_zero_status:
-                attrs["auto_zero_cooldown_until"] = auto_zero_status.pop(
-                    "cooldown_until"
-                )
+                attrs["auto_zero_cooldown_until"] = auto_zero_status.pop("cooldown_until")
 
             # Add is_zeroed status
             if "is_zeroed" in auto_zero_status:
@@ -276,8 +263,6 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
 
 class AutoPiDataFieldSensor(AutoPiDataFieldSensorBase):
     """Data field sensor without auto-zero support."""
-
-    pass
 
 
 class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
@@ -337,9 +322,10 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
                 elif last_state.state not in ("unknown", "unavailable"):
                     # Restore the actual value
                     try:
-                        if self._attr_device_class == SensorDeviceClass.TEMPERATURE:
-                            self._restored_value = float(last_state.state)
-                        elif self._attr_state_class == SensorStateClass.MEASUREMENT:
+                        if (
+                            self._attr_device_class == SensorDeviceClass.TEMPERATURE
+                            or self._attr_state_class == SensorStateClass.MEASUREMENT
+                        ):
                             self._restored_value = float(last_state.state)
                         else:
                             self._restored_value = last_state.state
@@ -370,7 +356,7 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
             return value
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error getting value for sensor %s on vehicle %s: %s",
                 self._attr_name,
                 self._vehicle_id,
@@ -386,9 +372,7 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
 class BatteryChargeLevelSensor(AutoPiDataFieldSensor):
     """Battery charge level sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -405,9 +389,7 @@ class BatteryChargeLevelSensor(AutoPiDataFieldSensor):
 class BatteryVoltageSensor(AutoPiDataFieldSensor):
     """Battery voltage sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -424,9 +406,7 @@ class BatteryVoltageSensor(AutoPiDataFieldSensor):
 class BatteryChargingStateSensor(AutoPiDataFieldSensor):
     """Battery charging state sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -440,9 +420,7 @@ class BatteryChargingStateSensor(AutoPiDataFieldSensor):
 class BatteryCurrentSensor(AutoPiDataFieldSensor):
     """Battery current sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -459,9 +437,7 @@ class BatteryCurrentSensor(AutoPiDataFieldSensor):
 class TrackerBatteryLevelSensor(AutoPiDataFieldSensor):
     """Tracker battery level sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -479,9 +455,7 @@ class TrackerBatteryLevelSensor(AutoPiDataFieldSensor):
 class VehicleBatteryVoltageSensor(AutoPiDataFieldSensor):
     """Vehicle system battery voltage sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -498,9 +472,7 @@ class VehicleBatteryVoltageSensor(AutoPiDataFieldSensor):
 class ExternalVoltageSensor(AutoPiDataFieldSensor):
     """External/aux voltage sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -641,9 +613,7 @@ class AutoPiAccelerometerSensor(AutoPiAutoZeroDataFieldSensor):
 class AccelerometerXSensor(AutoPiAccelerometerSensor):
     """X-axis accelerometer sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -657,9 +627,7 @@ class AccelerometerXSensor(AutoPiAccelerometerSensor):
 class AccelerometerYSensor(AutoPiAccelerometerSensor):
     """Y-axis accelerometer sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -673,9 +641,7 @@ class AccelerometerYSensor(AutoPiAccelerometerSensor):
 class AccelerometerZSensor(AutoPiAccelerometerSensor):
     """Z-axis accelerometer sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -692,9 +658,7 @@ class AccelerometerZSensor(AutoPiAccelerometerSensor):
 class TotalOdometerSensor(AutoPiDataFieldSensor):
     """Total odometer sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -720,9 +684,7 @@ class TotalOdometerSensor(AutoPiDataFieldSensor):
 class OEMTotalMileageSensor(AutoPiDataFieldSensor):
     """OEM total mileage sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -739,9 +701,7 @@ class OEMTotalMileageSensor(AutoPiDataFieldSensor):
 class TripOdometerSensor(AutoPiDataFieldSensor):
     """Trip odometer sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -767,9 +727,7 @@ class TripOdometerSensor(AutoPiDataFieldSensor):
 class DistanceSinceCodesClearSensor(AutoPiDataFieldSensor):
     """Distance since diagnostic codes cleared sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -790,9 +748,7 @@ class DistanceSinceCodesClearSensor(AutoPiDataFieldSensor):
 class FuelUsedGPSSensor(AutoPiAutoZeroDataFieldSensor):
     """Fuel used GPS sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -809,9 +765,7 @@ class FuelUsedGPSSensor(AutoPiAutoZeroDataFieldSensor):
 class FuelRateGPSSensor(AutoPiDataFieldSensor):
     """Fuel rate GPS sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -827,9 +781,7 @@ class FuelRateGPSSensor(AutoPiDataFieldSensor):
 class FuelRateECUSensor(AutoPiAutoZeroDataFieldSensor):
     """Instantaneous fuel rate sensor from ECU."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -846,9 +798,7 @@ class FuelRateECUSensor(AutoPiAutoZeroDataFieldSensor):
 class FuelLevelSensor(AutoPiDataFieldSensor):
     """Fuel level sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -864,9 +814,7 @@ class FuelLevelSensor(AutoPiDataFieldSensor):
 class OEMFuelLevelSensor(AutoPiDataFieldSensor):
     """OEM fuel level sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -886,9 +834,7 @@ class OEMFuelLevelSensor(AutoPiDataFieldSensor):
 class IgnitionStateSensor(AutoPiDataFieldSensor):
     """Ignition state sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -902,9 +848,7 @@ class IgnitionStateSensor(AutoPiDataFieldSensor):
 class EngineSensor(AutoPiAutoZeroDataFieldSensor):
     """Engine RPM sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -920,9 +864,7 @@ class EngineSensor(AutoPiAutoZeroDataFieldSensor):
 class EngineLoadSensor(AutoPiAutoZeroDataFieldSensor):
     """Engine load sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -938,9 +880,7 @@ class EngineLoadSensor(AutoPiAutoZeroDataFieldSensor):
 class EngineRunTimeSensor(AutoPiAutoZeroDataFieldSensor):
     """Engine run time sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -957,9 +897,7 @@ class EngineRunTimeSensor(AutoPiAutoZeroDataFieldSensor):
 class ThrottlePositionSensor(AutoPiAutoZeroDataFieldSensor):
     """Throttle position sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -978,9 +916,7 @@ class ThrottlePositionSensor(AutoPiAutoZeroDataFieldSensor):
 class OBDSpeedSensor(AutoPiAutoZeroDataFieldSensor):
     """OBD speed sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -997,9 +933,7 @@ class OBDSpeedSensor(AutoPiAutoZeroDataFieldSensor):
 class TrackerSpeedSensor(AutoPiDataFieldSensor):
     """Tracker-derived speed sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1019,9 +953,7 @@ class TrackerSpeedSensor(AutoPiDataFieldSensor):
 class AmbientTemperatureSensor(AutoPiDataFieldSensor):
     """Ambient air temperature sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1038,9 +970,7 @@ class AmbientTemperatureSensor(AutoPiDataFieldSensor):
 class IntakeTemperatureSensor(AutoPiDataFieldSensor):
     """Intake air temperature sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1057,9 +987,7 @@ class IntakeTemperatureSensor(AutoPiDataFieldSensor):
 class CoolantTemperatureSensor(AutoPiAutoZeroDataFieldSensor):
     """Engine coolant temperature sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1079,9 +1007,7 @@ class CoolantTemperatureSensor(AutoPiAutoZeroDataFieldSensor):
 class GSMSignalSensor(AutoPiDataFieldSensor):
     """GSM signal strength sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1108,9 +1034,7 @@ class GSMSignalSensor(AutoPiDataFieldSensor):
 class TimezoneOffsetSensor(AutoPiDataFieldSensor):
     """Timezone offset sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1125,9 +1049,7 @@ class TimezoneOffsetSensor(AutoPiDataFieldSensor):
 class DTCCountSensor(AutoPiDataFieldSensor):
     """Diagnostic trouble code count sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1146,9 +1068,7 @@ class DTCCountSensor(AutoPiDataFieldSensor):
 class HVBatterySocSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery state of charge sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1165,9 +1085,7 @@ class HVBatterySocSensor(AutoPiDataFieldSensor):
 class HVBatteryStateOfHealthSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery state of health sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1184,9 +1102,7 @@ class HVBatteryStateOfHealthSensor(AutoPiDataFieldSensor):
 class HVBatteryVoltageSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery pack voltage sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1203,9 +1119,7 @@ class HVBatteryVoltageSensor(AutoPiDataFieldSensor):
 class HVBatteryCurrentSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery current sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1222,9 +1136,7 @@ class HVBatteryCurrentSensor(AutoPiDataFieldSensor):
 class HVBatteryTemperatureSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery pack temperature sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1241,9 +1153,7 @@ class HVBatteryTemperatureSensor(AutoPiDataFieldSensor):
 class HVBatteryMaxCellTemperatureSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery maximum cell temperature sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1261,9 +1171,7 @@ class HVBatteryMaxCellTemperatureSensor(AutoPiDataFieldSensor):
 class HVBatteryMinCellTemperatureSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery minimum cell temperature sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1287,9 +1195,7 @@ class HVBatteryMaxCellVoltageSensor(AutoPiDataFieldSensor):
     vehicle reporting mV will read ~1000x high (a ~4 V cell showing as ~4000 V).
     """
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1311,9 +1217,7 @@ class HVBatteryMinCellVoltageSensor(AutoPiDataFieldSensor):
     HVBatteryMaxCellVoltageSensor - see that class.
     """
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1364,9 +1268,7 @@ class HVBatteryEnergySensorBase(AutoPiDataFieldSensor):
 class HVBatteryEnergySensor(HVBatteryEnergySensorBase):
     """EV high-voltage battery available energy sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1388,9 +1290,7 @@ class HVBatteryMaxEnergySensor(HVBatteryEnergySensorBase):
     scaling assumed by the base class is right for their vehicle.
     """
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1412,9 +1312,7 @@ class EVRemainingDistanceSensor(AutoPiDataFieldSensor):
     documents for the other OEM distance field (OBD OEM Total Mileage).
     """
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1439,9 +1337,7 @@ class HVBatteryLifetimeEnergyUsedSensor(AutoPiDataFieldSensor):
     painful to unpick afterwards.
     """
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1459,9 +1355,7 @@ class HVBatteryLifetimeEnergyChargedSensor(AutoPiDataFieldSensor):
     Raw passthrough for the same reason as HVBatteryLifetimeEnergyUsedSensor.
     """
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1476,9 +1370,7 @@ class HVBatteryLifetimeEnergyChargedSensor(AutoPiDataFieldSensor):
 class HVBatteryChargingStateSensor(AutoPiDataFieldSensor):
     """EV high-voltage battery charging state sensor."""
 
-    def __init__(
-        self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str
-    ) -> None:
+    def __init__(self, coordinator: AutoPiDataUpdateCoordinator, vehicle_id: str) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,

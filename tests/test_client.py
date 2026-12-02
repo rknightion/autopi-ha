@@ -298,9 +298,7 @@ class TestAutoPiClient:
         mock_response_success = Mock()
         mock_response_success.status = 200
         mock_response_success.text = AsyncMock(return_value="")
-        mock_response_success.json = AsyncMock(
-            return_value={"results": [], "next": None}
-        )
+        mock_response_success.json = AsyncMock(return_value={"results": [], "next": None})
 
         # Configure mock to fail twice then succeed
         mock_session.request.side_effect = [

@@ -1,0 +1,11 @@
+id: autopi-sensor-unit
+language: Python
+severity: error
+message: Set _attr_native_unit_of_measurement instead of overriding native_unit_of_measurement.
+files:
+  - custom_components/autopi/**/*.py
+rule:
+  kind: function_definition
+  has:
+    field: name
+    regex: '^native_unit_of_measurement$'

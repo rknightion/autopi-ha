@@ -197,9 +197,7 @@ class TestAutoPiDataUpdateCoordinator:
             mock_client.get_vehicles.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_fetch_data_filters_vehicles(
-        self, mock_hass, mock_config_entry, mock_client
-    ):
+    async def test_fetch_data_filters_vehicles(self, mock_hass, mock_config_entry, mock_client):
         """Test that only selected vehicles are included."""
         # Mock device and entity registries
         mock_device_registry = Mock()
@@ -279,14 +277,10 @@ class TestAutoPiDataUpdateCoordinator:
             assert "789" not in data
 
     @pytest.mark.asyncio
-    async def test_fetch_data_auth_error(
-        self, mock_hass, mock_config_entry, mock_client
-    ):
+    async def test_fetch_data_auth_error(self, mock_hass, mock_config_entry, mock_client):
         """Test authentication error handling."""
         with patch_autopi_dependencies(mock_client):
-            mock_client.get_vehicles.side_effect = AutoPiAuthenticationError(
-                "Invalid API key"
-            )
+            mock_client.get_vehicles.side_effect = AutoPiAuthenticationError("Invalid API key")
 
             coordinator = AutoPiDataUpdateCoordinator(mock_hass, mock_config_entry)
 
@@ -296,9 +290,7 @@ class TestAutoPiDataUpdateCoordinator:
             assert "Authentication failed" in str(exc_info.value)
             mock_config_entry.async_start_reauth.assert_not_called()
 
-    async def test_auth_failure_stops_polling_and_starts_reauth(
-        self, hass, mock_client
-    ):
+    async def test_auth_failure_stops_polling_and_starts_reauth(self, hass, mock_client):
         """The coordinator hands auth failures to Home Assistant."""
         entry = MockConfigEntry(
             domain=DOMAIN,
@@ -310,9 +302,7 @@ class TestAutoPiDataUpdateCoordinator:
         for flow in list(hass.config_entries.flow.async_progress_by_handler(DOMAIN)):
             hass.config_entries.flow.async_abort(flow["flow_id"])
 
-        mock_client.get_vehicles.side_effect = AutoPiAuthenticationError(
-            "Invalid API key"
-        )
+        mock_client.get_vehicles.side_effect = AutoPiAuthenticationError("Invalid API key")
         with patch_autopi_dependencies(mock_client):
             coordinator = AutoPiDataUpdateCoordinator(hass, entry)
             remove_listener = coordinator.async_add_listener(Mock())
@@ -323,28 +313,24 @@ class TestAutoPiDataUpdateCoordinator:
                 flows = list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
                 assert len(flows) == 1
                 assert flows[0]["step_id"] == "reauth_confirm"
+                # This coordinator always sets an interval, though HA's base allows None.
                 async_fire_time_changed(
-                    hass, datetime.now(UTC) + coordinator.update_interval * 2
+                    hass,
+                    datetime.now(UTC) + coordinator.update_interval * 2,  # ty: ignore[unsupported-operator]
                 )
                 await hass.async_block_till_done()
                 assert mock_client.get_vehicles.await_count == 1
                 assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
-                assert (
-                    list(entry.async_get_active_flows(hass, {SOURCE_REAUTH})) == flows
-                )
+                assert list(entry.async_get_active_flows(hass, {SOURCE_REAUTH})) == flows
             finally:
                 remove_listener()
                 await coordinator.async_shutdown()
 
     @pytest.mark.asyncio
-    async def test_fetch_data_connection_error(
-        self, mock_hass, mock_config_entry, mock_client
-    ):
+    async def test_fetch_data_connection_error(self, mock_hass, mock_config_entry, mock_client):
         """Test connection error handling."""
         with patch_autopi_dependencies(mock_client):
-            mock_client.get_vehicles.side_effect = AutoPiConnectionError(
-                "Connection failed"
-            )
+            mock_client.get_vehicles.side_effect = AutoPiConnectionError("Connection failed")
 
             coordinator = AutoPiDataUpdateCoordinator(mock_hass, mock_config_entry)
 
@@ -360,9 +346,7 @@ class TestAutoPiDataUpdateCoordinator:
 
         coordinator = AutoPiDataUpdateCoordinator(mock_hass, mock_config_entry)
 
-        assert coordinator.update_interval == timedelta(
-            seconds=60
-        )  # 1 minute (fast interval)
+        assert coordinator.update_interval == timedelta(seconds=60)  # 1 minute (fast interval)
 
 
 class TestAutoPiPositionCoordinator:
@@ -373,9 +357,7 @@ class TestAutoPiPositionCoordinator:
         self, mock_hass, mock_config_entry, mock_client, mock_base_coordinator
     ):
         """Test position coordinator initialization."""
-        coordinator = AutoPiPositionCoordinator(
-            mock_hass, mock_config_entry, mock_base_coordinator
-        )
+        coordinator = AutoPiPositionCoordinator(mock_hass, mock_config_entry, mock_base_coordinator)
 
         assert coordinator.name == f"autopi_{mock_config_entry.entry_id}"
         assert coordinator.update_interval == timedelta(seconds=60)  # Default 1 minute
@@ -552,9 +534,7 @@ class TestAutoPiPositionCoordinator:
         """Test position update interval from options."""
         mock_config_entry.options = {"update_interval_fast": 5}
 
-        coordinator = AutoPiPositionCoordinator(
-            mock_hass, mock_config_entry, mock_base_coordinator
-        )
+        coordinator = AutoPiPositionCoordinator(mock_hass, mock_config_entry, mock_base_coordinator)
 
         assert coordinator.update_interval == timedelta(seconds=300)  # 5 minutes
 
@@ -624,6 +604,4 @@ class TestAutoPiPositionCoordinator:
             # So we just check that it exists and is recent
             from datetime import timedelta
 
-            assert abs(vehicle.position.timestamp - datetime.now(UTC)) < timedelta(
-                seconds=5
-            )
+            assert abs(vehicle.position.timestamp - datetime.now(UTC)) < timedelta(seconds=5)

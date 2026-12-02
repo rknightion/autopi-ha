@@ -207,7 +207,7 @@ class AutoZeroManager:
                 )
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Failed to save auto-zero state to storage: %s",
                 str(e),
                 exc_info=True,
@@ -315,9 +315,7 @@ class AutoZeroManager:
                             "[AUTO-ZERO UPDATE] Updating stored last_seen for already-zeroed %s on vehicle %s (old: %s, new: %s)",
                             metric_name,
                             vehicle_id,
-                            stored_last_seen.isoformat()
-                            if stored_last_seen
-                            else "None",
+                            stored_last_seen.isoformat() if stored_last_seen else "None",
                             field_data.last_seen.isoformat(),
                         )
                         self._zeroed_metrics[metric_key] = field_data.last_seen
@@ -355,7 +353,7 @@ class AutoZeroManager:
                 return False
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error evaluating auto-zero for %s on vehicle %s: %s",
                 metric_id,
                 vehicle_id,
@@ -392,7 +390,7 @@ class AutoZeroManager:
                 )
 
         except Exception as e:
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Error during auto-zero cleanup: %s",
                 str(e),
                 exc_info=True,
@@ -413,9 +411,7 @@ class AutoZeroManager:
 
         if is_zeroed:
             zeroed_at = self._zeroed_metrics[metric_key]
-            age_minutes = (
-                datetime.now(zeroed_at.tzinfo or UTC) - zeroed_at
-            ).total_seconds() / 60
+            age_minutes = (datetime.now(zeroed_at.tzinfo or UTC) - zeroed_at).total_seconds() / 60
             _LOGGER.debug(
                 "is_metric_zeroed check: %s on vehicle %s IS ZEROED (zeroed %.1f minutes ago)",
                 AUTO_ZERO_METRICS.get(metric_id, metric_id),

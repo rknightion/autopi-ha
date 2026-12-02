@@ -49,9 +49,7 @@ def _setup_logging() -> None:
             logger.setLevel(logging.ERROR)
             logger.propagate = False
 
-    _LOGGER.debug(
-        "Configured logging for %d third-party libraries", len(third_party_loggers)
-    )
+    _LOGGER.debug("Configured logging for %d third-party libraries", len(third_party_loggers))
 
 
 # Initialize logging configuration
@@ -76,9 +74,7 @@ def _format_vehicle_summary(vehicles: list[AutoPiVehicle], limit: int = 10) -> s
     return summary
 
 
-def _format_selected_vehicle_summary(
-    selected_vehicle_ids: list[str], limit: int = 10
-) -> str:
+def _format_selected_vehicle_summary(selected_vehicle_ids: list[str], limit: int = 10) -> str:
     """Format selected vehicle IDs for concise logging."""
     if not selected_vehicle_ids:
         return "all"
@@ -106,9 +102,7 @@ def _format_unsupported_endpoints_summary(
         global_endpoints, per_vehicle = coordinator.get_unsupported_endpoints()
         unsupported_global.update(global_endpoints)
         for vehicle_id, vehicle_endpoints in per_vehicle.items():
-            unsupported_per_vehicle.setdefault(vehicle_id, set()).update(
-                vehicle_endpoints
-            )
+            unsupported_per_vehicle.setdefault(vehicle_id, set()).update(vehicle_endpoints)
 
     if not unsupported_global and not unsupported_per_vehicle:
         return None
@@ -141,21 +135,15 @@ def _log_startup_summary(
     options = entry.options
     data = entry.data
 
-    update_interval = options.get(
-        CONF_UPDATE_INTERVAL_FAST, DEFAULT_UPDATE_INTERVAL_FAST_MINUTES
-    )
+    update_interval = options.get(CONF_UPDATE_INTERVAL_FAST, DEFAULT_UPDATE_INTERVAL_FAST_MINUTES)
     discovery_enabled = options.get(CONF_DISCOVERY_ENABLED, True)
     auto_zero_enabled = options.get(CONF_AUTO_ZERO_ENABLED, False)
     base_url = data.get(CONF_BASE_URL, DEFAULT_BASE_URL)
     scan_interval = data.get(CONF_SCAN_INTERVAL)
-    selected_summary = _format_selected_vehicle_summary(
-        list(data.get(CONF_SELECTED_VEHICLES, []))
-    )
+    selected_summary = _format_selected_vehicle_summary(list(data.get(CONF_SELECTED_VEHICLES, [])))
     platforms = ", ".join(platform.value for platform in PLATFORMS)
 
-    scan_interval_info = (
-        f"{scan_interval} min" if scan_interval is not None else "default"
-    )
+    scan_interval_info = f"{scan_interval} min" if scan_interval is not None else "default"
 
     _LOGGER.info(
         "AutoPi startup: entry_id=%s, base_url=%s, update_interval=%s min, scan_interval=%s, discovery=%s, auto_zero=%s, selected_vehicles=%s, platforms=%s",
@@ -306,9 +294,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     _LOGGER.debug(
         "Successfully set up AutoPi integration with update interval: %d min",
-        entry.options.get(
-            CONF_UPDATE_INTERVAL_FAST, DEFAULT_UPDATE_INTERVAL_FAST_MINUTES
-        ),
+        entry.options.get(CONF_UPDATE_INTERVAL_FAST, DEFAULT_UPDATE_INTERVAL_FAST_MINUTES),
     )
 
     # Set up platforms
@@ -317,9 +303,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Register update listener for options
     entry.async_on_unload(entry.add_update_listener(async_update_options))
 
-    _LOGGER.debug(
-        "AutoPi integration setup completed successfully for entry %s", entry.entry_id
-    )
+    _LOGGER.debug("AutoPi integration setup completed successfully for entry %s", entry.entry_id)
 
     # Schedule first update for all coordinators after setup is complete
     # This ensures the update cycle continues after the initial refresh
@@ -372,9 +356,7 @@ async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 )
 
     if intervals_changed:
-        _LOGGER.warning(
-            "Update interval change requires integration reload to take effect"
-        )
+        _LOGGER.warning("Update interval change requires integration reload to take effect")
         # Schedule a reload
         await hass.config_entries.async_reload(entry.entry_id)
     else:
@@ -400,9 +382,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Remove coordinators
         hass.data[DOMAIN].pop(entry.entry_id)
 
-        _LOGGER.debug(
-            "Successfully unloaded AutoPi integration for entry %s", entry.entry_id
-        )
+        _LOGGER.debug("Successfully unloaded AutoPi integration for entry %s", entry.entry_id)
 
     return unload_ok
 

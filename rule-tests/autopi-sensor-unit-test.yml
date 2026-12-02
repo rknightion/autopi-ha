@@ -1,0 +1,8 @@
+id: autopi-sensor-unit
+valid:
+  - 'self._attr_native_unit_of_measurement = unit'
+invalid:
+  - |
+    @property
+    def native_unit_of_measurement(self) -> str:
+        return unit

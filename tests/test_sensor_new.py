@@ -186,9 +186,7 @@ class TestAutopiVehicleSensor:
 
         assert sensor.native_value == mock_vehicle.license_plate
 
-    async def test_vehicle_sensor_extra_attributes(
-        self, mock_coordinator, mock_vehicle
-    ):
+    async def test_vehicle_sensor_extra_attributes(self, mock_coordinator, mock_vehicle):
         """Test vehicle sensor extra attributes."""
         mock_coordinator.data = {str(mock_vehicle.id): mock_vehicle}
 
@@ -246,12 +244,8 @@ class TestAdditionalVehicleSensors:
         mock_vehicle.average_speed_kmh = 55.5
         mock_coordinator.data = {str(mock_vehicle.id): mock_vehicle}
 
-        distance_sensor = AutoPiTripLifetimeDistanceSensor(
-            mock_coordinator, str(mock_vehicle.id)
-        )
-        speed_sensor = AutoPiTripAverageSpeedSensor(
-            mock_coordinator, str(mock_vehicle.id)
-        )
+        distance_sensor = AutoPiTripLifetimeDistanceSensor(mock_coordinator, str(mock_vehicle.id))
+        speed_sensor = AutoPiTripAverageSpeedSensor(mock_coordinator, str(mock_vehicle.id))
 
         assert distance_sensor.native_value == 1234.5
         assert speed_sensor.native_value == 55.5
@@ -342,9 +336,7 @@ class TestAutopiTripSensors:
         trip_vehicle.last_trip = last_trip
         mock_trip_coordinator.data = {str(mock_vehicle.id): trip_vehicle}
 
-        sensor = AutoPiLastTripDistanceSensor(
-            mock_trip_coordinator, str(mock_vehicle.id)
-        )
+        sensor = AutoPiLastTripDistanceSensor(mock_trip_coordinator, str(mock_vehicle.id))
 
         assert sensor.name == "Last Trip Distance"
         assert sensor.native_value == 15.5
@@ -356,9 +348,7 @@ class TestAutopiTripSensors:
         trip_vehicle.last_trip = None
         mock_trip_coordinator.data = {str(mock_vehicle.id): trip_vehicle}
 
-        sensor = AutoPiLastTripDistanceSensor(
-            mock_trip_coordinator, str(mock_vehicle.id)
-        )
+        sensor = AutoPiLastTripDistanceSensor(mock_trip_coordinator, str(mock_vehicle.id))
 
         assert sensor.native_value is None
 
@@ -440,9 +430,7 @@ class TestAsyncSetupEntry:
         assert any(isinstance(e, AutoPiFleetAlertCountSensor) for e in added_entities)
         assert any(isinstance(e, AutoPiUpdateDurationSensor) for e in added_entities)
 
-    async def test_setup_entry_no_vehicles(
-        self, hass: HomeAssistant, mock_config_entry_data
-    ):
+    async def test_setup_entry_no_vehicles(self, hass: HomeAssistant, mock_config_entry_data):
         """Test setup entry with no vehicles."""
         # Create coordinators with no data
         mock_coordinator = Mock()
@@ -484,9 +472,7 @@ class TestAsyncSetupEntry:
         assert any(isinstance(e, AutoPiVehicleCountSensor) for e in added_entities)
         assert any(isinstance(e, AutoPiFleetAlertCountSensor) for e in added_entities)
 
-    async def test_setup_entry_skips_unsupported_endpoints(
-        self, hass: HomeAssistant, mock_vehicle
-    ):
+    async def test_setup_entry_skips_unsupported_endpoints(self, hass: HomeAssistant, mock_vehicle):
         """Test setup entry skips sensors for unsupported endpoints."""
         mock_coordinator = Mock()
         mock_coordinator.data = {str(mock_vehicle.id): mock_vehicle}
@@ -515,9 +501,7 @@ class TestAsyncSetupEntry:
                 return False
             return True
 
-        mock_position_coordinator.is_endpoint_supported = Mock(
-            side_effect=position_supported
-        )
+        mock_position_coordinator.is_endpoint_supported = Mock(side_effect=position_supported)
 
         hass.data[DOMAIN] = {
             "test_entry": {
@@ -541,19 +525,9 @@ class TestAsyncSetupEntry:
 
         await async_setup_entry(hass, mock_entry, mock_add_entities)
 
-        assert not any(
-            isinstance(e, AutoPiFleetAlertCountSensor) for e in added_entities
-        )
-        assert not any(
-            isinstance(e, AutoPiFleetVehicleSummarySensor) for e in added_entities
-        )
-        assert not any(
-            isinstance(e, AutoPiVehicleAlertCountSensor) for e in added_entities
-        )
-        assert not any(
-            isinstance(e, AutoPiLastChargeDurationSensor) for e in added_entities
-        )
+        assert not any(isinstance(e, AutoPiFleetAlertCountSensor) for e in added_entities)
+        assert not any(isinstance(e, AutoPiFleetVehicleSummarySensor) for e in added_entities)
+        assert not any(isinstance(e, AutoPiVehicleAlertCountSensor) for e in added_entities)
+        assert not any(isinstance(e, AutoPiLastChargeDurationSensor) for e in added_entities)
         assert not any(isinstance(e, AutoPiEventVolumeSensor) for e in added_entities)
-        assert not any(
-            isinstance(e, AutoPiLastCommunicationSensor) for e in added_entities
-        )
+        assert not any(isinstance(e, AutoPiLastCommunicationSensor) for e in added_entities)

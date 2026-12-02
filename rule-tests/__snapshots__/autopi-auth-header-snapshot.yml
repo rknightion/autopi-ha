@@ -1,0 +1,14 @@
+id: autopi-auth-header
+snapshots:
+  "headers = {\"Authorization\": f\"Bearer {key}\"}":
+    labels:
+    - source: "\"Authorization\": f\"Bearer {key}\""
+      style: primary
+      start: 11
+      end: 43
+  "headers = {'Authorization': f'Token {key}'}":
+    labels:
+    - source: "'Authorization': f'Token {key}'"
+      style: primary
+      start: 11
+      end: 42

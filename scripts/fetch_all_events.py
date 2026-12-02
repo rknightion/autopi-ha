@@ -54,7 +54,9 @@ async def fetch_all_events() -> list[dict[str, Any]]:
                     break
 
                 all_events.extend(results)
-                logger.info(f"Page {page_num}: Found {len(results)} events. Total so far: {len(all_events)}")
+                logger.info(
+                    f"Page {page_num}: Found {len(results)} events. Total so far: {len(all_events)}"
+                )
 
                 # Check if we've reached the end
                 total_count = data.get("count", 0)
@@ -68,7 +70,7 @@ async def fetch_all_events() -> list[dict[str, Any]]:
                 await asyncio.sleep(0.1)
 
             except Exception as e:
-                logger.exception(f"Error fetching page {page_num}: {e}")
+                logger.exception(f"Error fetching page {page_num}: {e}")  # noqa: TRY401 - Keep the one-line error message as well as the traceback.
                 break
 
     return all_events
@@ -98,7 +100,9 @@ def analyze_event_types(events: list[dict[str, Any]]) -> dict[str, Any]:
         "unique_event_types": sorted(event_types),
         "unique_areas": sorted(areas),
         "unique_tags": sorted(tags),
-        "event_type_counts": dict(sorted(event_type_counts.items(), key=lambda x: x[1], reverse=True)),
+        "event_type_counts": dict(
+            sorted(event_type_counts.items(), key=lambda x: x[1], reverse=True)
+        ),
         "area_counts": dict(sorted(area_counts.items(), key=lambda x: x[1], reverse=True)),
         "total_events": len(events),
     }
@@ -111,7 +115,7 @@ async def main():
     events = await fetch_all_events()
 
     # Save raw events
-    with open("autopi_events_raw.json", "w") as f:
+    with open("autopi_events_raw.json", "w") as f:  # noqa: ASYNC230 - Standalone CLI; no concurrent work remains after the fetch.
         json.dump(events, f, indent=2)
     logger.info(f"Saved {len(events)} events to autopi_events_raw.json")
 
@@ -119,7 +123,7 @@ async def main():
     analysis = analyze_event_types(events)
 
     # Save analysis
-    with open("autopi_events_analysis.json", "w") as f:
+    with open("autopi_events_analysis.json", "w") as f:  # noqa: ASYNC230 - Standalone CLI; no concurrent work remains after the fetch.
         json.dump(analysis, f, indent=2)
     logger.info("Saved analysis to autopi_events_analysis.json")
 

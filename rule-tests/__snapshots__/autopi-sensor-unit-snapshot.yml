@@ -1,0 +1,14 @@
+id: autopi-sensor-unit
+snapshots:
+  "@property\ndef native_unit_of_measurement(self) -> str:\n    return unit\n":
+    labels:
+    - source: |-
+        def native_unit_of_measurement(self) -> str:
+            return unit
+      style: primary
+      start: 10
+      end: 70
+    - source: native_unit_of_measurement
+      style: secondary
+      start: 14
+      end: 40

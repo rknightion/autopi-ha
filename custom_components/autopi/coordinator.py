@@ -51,6 +51,7 @@ from .types import (
     RfidEvent,
     SimplifiedEvent,
     VehiclePosition,
+    parse_api_datetime,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -205,9 +206,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self._client = AutoPiClient(
                     session=session,
                     api_key=self.config_entry.data[CONF_API_KEY],
-                    base_url=self.config_entry.data.get(
-                        CONF_BASE_URL, DEFAULT_BASE_URL
-                    ),
+                    base_url=self.config_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
                 )
 
             self._total_api_calls += 1
@@ -238,9 +237,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
             # Filter to selected vehicles if specified
             if self._selected_vehicles:
-                filtered_vehicles = [
-                    v for v in vehicles if str(v.id) in self._selected_vehicles
-                ]
+                filtered_vehicles = [v for v in vehicles if str(v.id) in self._selected_vehicles]
                 _LOGGER.debug(
                     "Filtered to %d selected vehicles (from %d total)",
                     len(filtered_vehicles),
@@ -254,9 +251,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 )
 
             # Convert to coordinator data format
-            data: CoordinatorData = {
-                str(vehicle.id): vehicle for vehicle in filtered_vehicles
-            }
+            data: CoordinatorData = {str(vehicle.id): vehicle for vehicle in filtered_vehicles}
 
             _LOGGER.debug("Successfully updated data for %d vehicles", len(data))
 
@@ -299,15 +294,11 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if self.is_endpoint_supported(ENDPOINT_KEY_FLEET_ALERTS_SUMMARY):
                 try:
                     self._total_api_calls += 1
-                    self._fleet_alert_summary = (
-                        await self._client.get_fleet_alerts_summary()
-                    )
+                    self._fleet_alert_summary = await self._client.get_fleet_alerts_summary()
                 except AutoPiAPIError as err:
                     self._failed_api_calls += 1
                     if err.status_code == 404:
-                        self._record_unsupported_endpoint(
-                            ENDPOINT_KEY_FLEET_ALERTS_SUMMARY
-                        )
+                        self._record_unsupported_endpoint(ENDPOINT_KEY_FLEET_ALERTS_SUMMARY)
                         self._fleet_alert_summary = None
                     else:
                         _LOGGER.warning("Failed to fetch fleet alerts summary: %s", err)
@@ -331,9 +322,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
                         if events:
                             # Update last timestamp to the most recent event
-                            self._last_event_timestamps[device_id] = events[
-                                0
-                            ].timestamp.isoformat()
+                            self._last_event_timestamps[device_id] = events[0].timestamp.isoformat()
 
                             # Find new events
                             if last_timestamp:
@@ -378,20 +367,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if self.is_endpoint_supported(ENDPOINT_KEY_FLEET_VEHICLE_SUMMARY):
                 try:
                     self._total_api_calls += 1
-                    self._fleet_vehicle_summary = (
-                        await self._client.get_fleet_vehicle_summary()
-                    )
+                    self._fleet_vehicle_summary = await self._client.get_fleet_vehicle_summary()
                 except AutoPiAPIError as err:
                     self._failed_api_calls += 1
                     if err.status_code == 404:
-                        self._record_unsupported_endpoint(
-                            ENDPOINT_KEY_FLEET_VEHICLE_SUMMARY
-                        )
+                        self._record_unsupported_endpoint(ENDPOINT_KEY_FLEET_VEHICLE_SUMMARY)
                         self._fleet_vehicle_summary = None
                     else:
-                        _LOGGER.warning(
-                            "Failed to fetch fleet vehicle summary: %s", err
-                        )
+                        _LOGGER.warning("Failed to fetch fleet vehicle summary: %s", err)
                 except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                     self._failed_api_calls += 1
                     _LOGGER.warning("Failed to fetch fleet vehicle summary: %s", err)
@@ -400,9 +383,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if self.is_endpoint_supported(ENDPOINT_KEY_RFID_EVENTS):
                 try:
                     self._total_api_calls += 1
-                    rfid_start = self._last_rfid_event_ts or (
-                        now_utc - timedelta(days=7)
-                    )
+                    rfid_start = self._last_rfid_event_ts or (now_utc - timedelta(days=7))
                     rfid_events = await self._client.get_rfid_events(
                         _format_utc(rfid_start),
                         _format_utc(now_utc),
@@ -433,9 +414,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 if self.is_endpoint_supported(ENDPOINT_KEY_VEHICLE_ALERTS, vehicle_id):
                     try:
                         self._total_api_calls += 1
-                        alerts_response = await self._client.get_vehicle_alerts(
-                            vehicle.id
-                        )
+                        alerts_response = await self._client.get_vehicle_alerts(vehicle.id)
                         count = int(alerts_response.get("count", 0))
                         results = alerts_response.get("results", [])
                         severity_counts: dict[str, int] = {}
@@ -448,9 +427,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                                 or alert.get("priority")
                                 or "unknown"
                             )
-                            severity_counts[severity] = (
-                                severity_counts.get(severity, 0) + 1
-                            )
+                            severity_counts[severity] = severity_counts.get(severity, 0) + 1
                         self._vehicle_alerts[vehicle_id] = {
                             "count": count,
                             "severity_counts": severity_counts,
@@ -478,9 +455,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         )
 
                 # Charging sessions
-                if self.is_endpoint_supported(
-                    ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id
-                ):
+                if self.is_endpoint_supported(ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id):
                     try:
                         self._total_api_calls += 1
                         year_start = datetime(now_utc.year, 1, 1, tzinfo=UTC)
@@ -528,16 +503,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 ):
                     try:
                         self._total_api_calls += 1
-                        diagnostics = await self._client.get_diagnostics(
-                            primary_device_id
-                        )
+                        diagnostics = await self._client.get_diagnostics(primary_device_id)
                         self._vehicle_diagnostics[vehicle_id] = diagnostics
                     except AutoPiAPIError as err:
                         self._failed_api_calls += 1
                         if err.status_code == 404:
-                            self._record_unsupported_endpoint(
-                                ENDPOINT_KEY_DIAGNOSTICS, vehicle_id
-                            )
+                            self._record_unsupported_endpoint(ENDPOINT_KEY_DIAGNOSTICS, vehicle_id)
                             self._vehicle_diagnostics.pop(vehicle_id, None)
                         else:
                             _LOGGER.warning(
@@ -562,9 +533,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     except AutoPiAPIError as err:
                         self._failed_api_calls += 1
                         if err.status_code == 404:
-                            self._record_unsupported_endpoint(
-                                ENDPOINT_KEY_OBD_DTCS, vehicle_id
-                            )
+                            self._record_unsupported_endpoint(ENDPOINT_KEY_OBD_DTCS, vehicle_id)
                             self._vehicle_dtcs.pop(vehicle_id, None)
                             self._last_dtc_ids.pop(vehicle_id, None)
                         else:
@@ -582,16 +551,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         )
 
                 # Geofence summary
-                if self.is_endpoint_supported(
-                    ENDPOINT_KEY_GEOFENCE_SUMMARY, vehicle_id
-                ):
+                if self.is_endpoint_supported(ENDPOINT_KEY_GEOFENCE_SUMMARY, vehicle_id):
                     try:
                         self._total_api_calls += 1
-                        geofence_response = await self._client.get_geofence_summary(
-                            vehicle.id
-                        )
-                        self._geofence_summary[vehicle_id] = (
-                            self._parse_geofence_summary(geofence_response)
+                        geofence_response = await self._client.get_geofence_summary(vehicle.id)
+                        self._geofence_summary[vehicle_id] = self._parse_geofence_summary(
+                            geofence_response
                         )
                     except AutoPiAPIError as err:
                         self._failed_api_calls += 1
@@ -615,9 +580,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         )
 
                 # Simplified events
-                if self.is_endpoint_supported(
-                    ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id
-                ):
+                if self.is_endpoint_supported(ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id):
                     try:
                         self._total_api_calls += 1
                         simplified_events = await self._client.get_simplified_events(
@@ -664,12 +627,11 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                                 tag,
                                 event_type="event",
                             )
-                            count_24h, count_7d = self._summarize_histogram(
-                                buckets, now_utc
-                            )
-                            self._event_histogram_counts.setdefault(vehicle_id, {})[
-                                tag
-                            ] = {"24h": count_24h, "7d": count_7d}
+                            count_24h, count_7d = self._summarize_histogram(buckets, now_utc)
+                            self._event_histogram_counts.setdefault(vehicle_id, {})[tag] = {
+                                "24h": count_24h,
+                                "7d": count_7d,
+                            }
                         except AutoPiAPIError as err:
                             self._failed_api_calls += 1
                             if err.status_code == 404:
@@ -728,9 +690,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             _LOGGER.exception("Unexpected error fetching AutoPi data")
             raise UpdateFailed(f"Unexpected error: {err}") from err
 
-    async def async_refresh_with_selected_vehicles(
-        self, selected_vehicles: list[str]
-    ) -> None:
+    async def async_refresh_with_selected_vehicles(self, selected_vehicles: list[str]) -> None:
         """Update selected vehicles and refresh data.
 
         Args:
@@ -792,9 +752,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Get the API call success rate as a percentage."""
         if self._total_api_calls == 0:
             return 100.0
-        return (
-            (self._total_api_calls - self._failed_api_calls) / self._total_api_calls
-        ) * 100
+        return ((self._total_api_calls - self._failed_api_calls) / self._total_api_calls) * 100
 
     @property
     def last_update_duration(self) -> float | None:
@@ -897,9 +855,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             event_data,
         )
 
-        _LOGGER.debug(
-            "Fired simplified event for vehicle %s: %s", vehicle_id, event.event_type
-        )
+        _LOGGER.debug("Fired simplified event for vehicle %s: %s", vehicle_id, event.event_type)
 
     def _fire_rfid_event(self, event: RfidEvent) -> None:
         """Fire an event for an RFID entry."""
@@ -945,9 +901,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._fire_dtc_event(vehicle_id, latest)
             self._last_dtc_ids[vehicle_id] = dtc_id
 
-    def _process_new_simplified_event(
-        self, vehicle_id: str, event: SimplifiedEvent
-    ) -> None:
+    def _process_new_simplified_event(self, vehicle_id: str, event: SimplifiedEvent) -> None:
         """Process simplified event and fire when new."""
         event_id = f"{event.event_type}:{event.timestamp.isoformat()}"
         last_id = self._last_simplified_event_ids.get(vehicle_id)
@@ -980,16 +934,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     continue
                 if "enter" in key and last_entered is None:
                     try:
-                        last_entered = datetime.fromisoformat(
-                            value.replace("Z", "+00:00")
-                        )
+                        last_entered = parse_api_datetime(value)
                     except ValueError:
                         continue
                 if "exit" in key and last_exited is None:
                     try:
-                        last_exited = datetime.fromisoformat(
-                            value.replace("Z", "+00:00")
-                        )
+                        last_exited = parse_api_datetime(value)
                     except ValueError:
                         continue
 
@@ -1000,9 +950,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             last_exited=last_exited,
         )
 
-    def _summarize_histogram(
-        self, buckets: list[dict[str, Any]], now: datetime
-    ) -> tuple[int, int]:
+    def _summarize_histogram(self, buckets: list[dict[str, Any]], now: datetime) -> tuple[int, int]:
         """Summarize histogram buckets into 24h and 7d counts."""
         total_7d = 0
         total_24h = 0
@@ -1012,12 +960,10 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             count = int(bucket.get("count", 0) or 0)
             total_7d += count
 
-            ts_value = (
-                bucket.get("ts") or bucket.get("start") or bucket.get("timestamp")
-            )
+            ts_value = bucket.get("ts") or bucket.get("start") or bucket.get("timestamp")
             if ts_value:
                 try:
-                    ts = datetime.fromisoformat(str(ts_value).replace("Z", "+00:00"))
+                    ts = parse_api_datetime(str(ts_value))
                 except ValueError:
                     continue
                 if ts >= cutoff:
@@ -1041,17 +987,13 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """
         return self._device_events.get(device_id, [])
 
-    def is_endpoint_supported(
-        self, endpoint_key: str, vehicle_id: str | None = None
-    ) -> bool:
+    def is_endpoint_supported(self, endpoint_key: str, vehicle_id: str | None = None) -> bool:
         """Return True if optional endpoint is supported."""
         if endpoint_key in self._unsupported_endpoints:
             return False
         if vehicle_id is None:
             return True
-        return endpoint_key not in self._unsupported_endpoints_per_vehicle.get(
-            vehicle_id, set()
-        )
+        return endpoint_key not in self._unsupported_endpoints_per_vehicle.get(vehicle_id, set())
 
     def _record_unsupported_endpoint(
         self, endpoint_key: str, vehicle_id: str | None = None
@@ -1061,14 +1003,10 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if endpoint_key in self._unsupported_endpoints:
                 return
             self._unsupported_endpoints.add(endpoint_key)
-            _LOGGER.debug(
-                "Endpoint %s unavailable; skipping future calls", endpoint_key
-            )
+            _LOGGER.debug("Endpoint %s unavailable; skipping future calls", endpoint_key)
             return
 
-        endpoints = self._unsupported_endpoints_per_vehicle.setdefault(
-            vehicle_id, set()
-        )
+        endpoints = self._unsupported_endpoints_per_vehicle.setdefault(vehicle_id, set())
         if endpoint_key in endpoints:
             return
         endpoints.add(endpoint_key)
@@ -1083,8 +1021,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
     ) -> tuple[set[str], dict[str, set[str]]]:
         """Return unsupported optional endpoints."""
         per_vehicle = {
-            vid: set(keys)
-            for vid, keys in self._unsupported_endpoints_per_vehicle.items()
+            vid: set(keys) for vid, keys in self._unsupported_endpoints_per_vehicle.items()
         }
         return set(self._unsupported_endpoints), per_vehicle
 
@@ -1111,9 +1048,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return None
         if session.end is None:
             return True
-        if session.state and session.state.lower() in {"charging", "active"}:
-            return True
-        return False
+        return bool(session.state and session.state.lower() in {"charging", "active"})
 
     def get_vehicle_charging_info(self, vehicle_id: str) -> dict[str, Any]:
         """Return charging info for a vehicle."""
@@ -1237,9 +1172,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         new_vehicle_ids = all_vehicle_ids - known_vehicles
 
         if new_vehicle_ids:
-            _LOGGER.debug(
-                "Found %d new vehicles: %s", len(new_vehicle_ids), new_vehicle_ids
-            )
+            _LOGGER.debug("Found %d new vehicles: %s", len(new_vehicle_ids), new_vehicle_ids)
 
             # Add to discovered set
             self._discovered_vehicles.update(new_vehicle_ids)
@@ -1261,9 +1194,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "license_plate": vehicle.license_plate,
                         "vin": vehicle.vin,
                         "api_key": self.config_entry.data[CONF_API_KEY],
-                        "base_url": self.config_entry.data.get(
-                            CONF_BASE_URL, DEFAULT_BASE_URL
-                        ),
+                        "base_url": self.config_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
                     }
 
                     # Initiate discovery flow
@@ -1354,9 +1285,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 **self.config_entry.data,
                 CONF_SELECTED_VEHICLES: list(self._selected_vehicles),
             }
-            self.hass.config_entries.async_update_entry(
-                self.config_entry, data=updated_data
-            )
+            self.hass.config_entries.async_update_entry(self.config_entry, data=updated_data)
 
             _LOGGER.debug(
                 "Updated config entry to remove %d deleted vehicles",
@@ -1414,9 +1343,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                 self._client = AutoPiClient(
                     session=session,
                     api_key=self.config_entry.data[CONF_API_KEY],
-                    base_url=self.config_entry.data.get(
-                        CONF_BASE_URL, DEFAULT_BASE_URL
-                    ),
+                    base_url=self.config_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
                 )
 
             # Fetch most recent positions for last communication/fallback location
@@ -1437,31 +1364,20 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                             continue
                         if entry.last_communication:
                             current_last = last_comm_map.get(mapped_vehicle_id)
-                            if (
-                                current_last is None
-                                or entry.last_communication > current_last
-                            ):
-                                last_comm_map[mapped_vehicle_id] = (
-                                    entry.last_communication
-                                )
+                            if current_last is None or entry.last_communication > current_last:
+                                last_comm_map[mapped_vehicle_id] = entry.last_communication
                                 if entry.position:
-                                    recent_position_map[mapped_vehicle_id] = (
-                                        entry.position
-                                    )
+                                    recent_position_map[mapped_vehicle_id] = entry.position
 
                     if last_comm_map:
                         self._last_communications = last_comm_map
                 except AutoPiAPIError as err:
                     self._failed_api_calls += 1
                     if err.status_code == 404:
-                        self._record_unsupported_endpoint(
-                            ENDPOINT_KEY_MOST_RECENT_POSITIONS
-                        )
+                        self._record_unsupported_endpoint(ENDPOINT_KEY_MOST_RECENT_POSITIONS)
                         self._last_communications = {}
                     else:
-                        _LOGGER.warning(
-                            "Failed to fetch most recent positions: %s", err
-                        )
+                        _LOGGER.warning("Failed to fetch most recent positions: %s", err)
                 except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                     self._failed_api_calls += 1
                     _LOGGER.warning("Failed to fetch most recent positions: %s", err)
@@ -1499,35 +1415,24 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                             self._total_api_calls += 1
 
                             # Fetch data fields
-                            fields = await self._client.get_data_fields(
-                                device_id, vehicle.id
-                            )
+                            fields = await self._client.get_data_fields(device_id, vehicle.id)
 
                             if fields:
                                 # Merge fields from all devices (later devices override earlier ones)
-                                vehicle_copy.data_fields = (
-                                    vehicle_copy.data_fields or {}
-                                )
+                                vehicle_copy.data_fields = vehicle_copy.data_fields or {}
                                 vehicle_copy.data_fields.update(fields)
                                 data_field_count += len(fields)
 
                                 # Extract position data from fields if available
-                                if (
-                                    "track.pos.loc" in fields
-                                    and "track.pos.alt" in fields
-                                ):
+                                if "track.pos.loc" in fields and "track.pos.alt" in fields:
                                     try:
                                         loc_field = fields["track.pos.loc"]
                                         if isinstance(loc_field.last_value, dict):
                                             # Construct position from data fields
                                             vehicle_copy.position = VehiclePosition(
                                                 timestamp=loc_field.last_seen,
-                                                latitude=loc_field.last_value.get(
-                                                    "lat", 0
-                                                ),
-                                                longitude=loc_field.last_value.get(
-                                                    "lon", 0
-                                                ),
+                                                latitude=loc_field.last_value.get("lat", 0),
+                                                longitude=loc_field.last_value.get("lon", 0),
                                                 altitude=fields.get(
                                                     "track.pos.alt",
                                                     DataFieldValue(
@@ -1640,12 +1545,10 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                                 from_timestamp,
                                 stat_type="event",
                             )
-                            if events:
-                                if (
-                                    latest_event is None
-                                    or events[0].timestamp > latest_event.timestamp
-                                ):
-                                    latest_event = events[0]
+                            if events and (
+                                latest_event is None or events[0].timestamp > latest_event.timestamp
+                            ):
+                                latest_event = events[0]
                         except AutoPiAPIError as err:
                             self._failed_api_calls += 1
                             if err.status_code == 404:
@@ -1736,7 +1639,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
         except Exception as err:
             self._failed_api_calls += 1
             self._last_update_duration = self.hass.loop.time() - start_time
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Unexpected error fetching data fields (update #%d, %.1f%% success rate): %s",
                 self._update_count,
                 self.success_rate,
@@ -1803,9 +1706,7 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
                 self._client = AutoPiClient(
                     session=session,
                     api_key=self.config_entry.data[CONF_API_KEY],
-                    base_url=self.config_entry.data.get(
-                        CONF_BASE_URL, DEFAULT_BASE_URL
-                    ),
+                    base_url=self.config_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
                 )
 
             _LOGGER.debug(
@@ -1891,8 +1792,7 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
                                 != vehicle_copy.last_trip.trip_id
                             )
                             or (
-                                last_fetch is not None
-                                and now_utc - last_fetch > timedelta(hours=6)
+                                last_fetch is not None and now_utc - last_fetch > timedelta(hours=6)
                             )
                         )
 
@@ -1913,8 +1813,8 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
                                     vehicle_copy.last_trip.trip_id
                                 )
                         else:
-                            total_distance, total_duration, avg_speed = (
-                                self._trip_totals_cache.get(vehicle_id, (0.0, 0, None))
+                            total_distance, total_duration, avg_speed = self._trip_totals_cache.get(
+                                vehicle_id, (0.0, 0, None)
                             )
 
                         vehicle_copy.total_distance_km = total_distance
@@ -1975,7 +1875,7 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
         except Exception as err:
             self._failed_api_calls += 1
             self._last_update_duration = self.hass.loop.time() - start_time
-            _LOGGER.error(
+            _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
                 "Unexpected error fetching trip data: %s",
                 err,
                 exc_info=True,

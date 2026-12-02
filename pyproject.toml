@@ -25,7 +25,8 @@ dependencies = [
 dev = [
     "homeassistant-stubs>=2025.12.2",
     "ruff==0.17.6",
-    "mypy",
+    "ty==1.0.0",
+    "ast-grep-cli==0.51.3",
     "bandit==1.9.4",
     "pytest-homeassistant-custom-component>=0.13.300",
     "pre-commit>=4.6.2",
@@ -38,34 +39,23 @@ Documentation = "https://m7kni.io/autopi-ha"
 Repository = "https://github.com/rknightion/autopi-ha"
 "Bug Tracker" = "https://github.com/rknightion/autopi-ha/issues"
 
-[tool.mypy]
-python_version = "3.14"
-ignore_missing_imports = true
-follow_imports = "silent"
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_return_any = true
-warn_unreachable = true
-strict_optional = true
-show_error_codes = true
-exclude = [
-    "tests/",
-    "scripts/",
-]
+[tool.ty.src]
+exclude = [".github/privacy/sweep"]
 
-# Home Assistant specific configurations
-[[tool.mypy.overrides]]
-module = "homeassistant.*"
-ignore_missing_imports = false
+[tool.ty.analysis]
+respect-type-ignore-comments = false
 
-[[tool.mypy.overrides]]
-module = "autopi.*"
-ignore_missing_imports = false
+[[tool.ty.overrides]]
+include = ["tests/**"]
 
-[[tool.mypy.overrides]]
-module = "custom_components.autopi.*"
-warn_return_any = false
-warn_unreachable = false
+[tool.ty.overrides.rules]
+# Synthetic API payloads and Home Assistant mocks deliberately omit production fields.
+invalid-argument-type = "ignore"
+missing-argument = "ignore"
+missing-typed-dict-key = "ignore"
+unknown-argument = "ignore"
+# Flow result tests access the schema after checking the result kind.
+missing-union-attribute = "ignore"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -115,11 +105,11 @@ exclude_dirs = ["tests", "scripts"]
 skips = ["B101", "B601"]
 
 [tool.ruff]
-target-version = "py314"
-line-length = 88
+extend = ".github/python/ruff.toml"
+extend-exclude = [".github/privacy/sweep"]
 
 [tool.ruff.lint]
-select = [
+extend-select = [
     "E",   # pycodestyle errors
     "W",   # pycodestyle warnings
     "F",   # pyflakes
@@ -170,11 +160,7 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ALL"]
-"scripts/*" = [
-    "ALL",
-]
-# Agent-harness tooling, not integration code. CI lints `custom_components tests`
-# only, so this exists to keep the `uv run ruff check .` form in AGENTS.md clean.
+# Agent-harness tooling, not integration code.
 ".claude/hooks/*" = ["ALL"]
 
 [tool.ruff.lint.pydocstyle]

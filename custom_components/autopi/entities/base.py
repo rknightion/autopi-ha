@@ -41,9 +41,7 @@ class AutoPiEntity(CoordinatorEntity[AutoPiDataUpdateCoordinator], Entity):
         else:
             self._attr_unique_id = entry_id
 
-        _LOGGER.debug(
-            "Initialized AutoPi entity with unique_id: %s", self._attr_unique_id
-        )
+        _LOGGER.debug("Initialized AutoPi entity with unique_id: %s", self._attr_unique_id)
 
 
 class AutoPiVehicleEntity(AutoPiEntity):
@@ -62,9 +60,7 @@ class AutoPiVehicleEntity(AutoPiEntity):
             vehicle_id: The vehicle ID
             entity_suffix: Suffix for the entity unique ID
         """
-        super().__init__(
-            coordinator, unique_id_suffix=f"vehicle_{vehicle_id}_{entity_suffix}"
-        )
+        super().__init__(coordinator, unique_id_suffix=f"vehicle_{vehicle_id}_{entity_suffix}")
         self._vehicle_id = vehicle_id
 
         _LOGGER.debug(
@@ -81,7 +77,7 @@ class AutoPiVehicleEntity(AutoPiEntity):
         return self.coordinator.data.get(self._vehicle_id)
 
     @property
-    def device_info(self) -> DeviceInfo | None:
+    def device_info(self) -> DeviceInfo | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return device information."""
         vehicle = self.vehicle
         if not vehicle:
@@ -102,7 +98,7 @@ class AutoPiVehicleEntity(AutoPiEntity):
         return super().available and self.vehicle is not None
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
+    def extra_state_attributes(self) -> dict[str, Any]:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return extra state attributes."""
         vehicle = self.vehicle
         if not vehicle:
