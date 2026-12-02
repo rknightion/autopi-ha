@@ -76,9 +76,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Get the options flow for this handler."""
         return AutoPiOptionsFlow()
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
 
@@ -233,16 +231,12 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         except aiohttp.ClientError as err:
             _LOGGER.exception("Connection error")
-            raise AutoPiConnectionError(
-                f"Failed to connect to AutoPi API: {err}"
-            ) from err
+            raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {err}") from err
         except Exception:
             _LOGGER.exception("Unexpected error during API test")
             raise
 
-    async def async_step_discovery(
-        self, discovery_info: dict[str, Any]
-    ) -> ConfigFlowResult:
+    async def async_step_discovery(self, discovery_info: dict[str, Any]) -> ConfigFlowResult:
         """Handle discovery of new vehicles.
 
         Args:
@@ -301,9 +295,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             if existing_entry:
                 # Add vehicle to existing entry's selected vehicles
-                selected_vehicles = list(
-                    existing_entry.data.get(CONF_SELECTED_VEHICLES, [])
-                )
+                selected_vehicles = list(existing_entry.data.get(CONF_SELECTED_VEHICLES, []))
                 if vehicle_id not in selected_vehicles:
                     selected_vehicles.append(vehicle_id)
 
@@ -316,9 +308,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         },
                     )
 
-                    _LOGGER.debug(
-                        "Added vehicle %s to existing AutoPi config entry", vehicle_id
-                    )
+                    _LOGGER.debug("Added vehicle %s to existing AutoPi config entry", vehicle_id)
 
                     # Reload the integration to pick up the new vehicle
                     await self.hass.config_entries.async_reload(existing_entry.entry_id)
@@ -352,9 +342,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
         )
 
-    async def async_step_reauth(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_reauth(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle reauthentication flow."""
         return await self.async_step_reauth_confirm()
 
@@ -369,13 +357,9 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._api_key = user_input[CONF_API_KEY]
 
             # Get the existing config entry
-            existing_entry = self.hass.config_entries.async_get_entry(
-                self.context["entry_id"]
-            )
+            existing_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
             if existing_entry:
-                self._base_url = existing_entry.data.get(
-                    CONF_BASE_URL, DEFAULT_BASE_URL
-                )
+                self._base_url = existing_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL)
 
                 try:
                     # Test the new API key
@@ -391,9 +375,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             },
                         )
 
-                        await self.hass.config_entries.async_reload(
-                            existing_entry.entry_id
-                        )
+                        await self.hass.config_entries.async_reload(existing_entry.entry_id)
 
                         return self.async_abort(reason="reauth_successful")
                     else:
@@ -423,9 +405,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class AutoPiOptionsFlow(OptionsFlow):
     """Handle options flow for AutoPi."""
 
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
             # Check if user wants to update API key
@@ -535,9 +515,7 @@ class AutoPiOptionsFlow(OptionsFlow):
                         )
 
                         # Reload the integration
-                        await self.hass.config_entries.async_reload(
-                            self.config_entry.entry_id
-                        )
+                        await self.hass.config_entries.async_reload(self.config_entry.entry_id)
 
                         return self.async_abort(reason="api_key_updated")
                     else:

@@ -28,18 +28,12 @@ async def test_setup_entry(hass: HomeAssistant) -> None:
 
     # Mock the coordinator and its methods
     with (
-        patch(
-            "custom_components.autopi.AutoPiDataUpdateCoordinator"
-        ) as mock_coordinator_class,
+        patch("custom_components.autopi.AutoPiDataUpdateCoordinator") as mock_coordinator_class,
         patch(
             "custom_components.autopi.AutoPiPositionCoordinator"
         ) as mock_position_coordinator_class,
-        patch(
-            "custom_components.autopi.AutoPiTripCoordinator"
-        ) as mock_trip_coordinator_class,
-        patch(
-            "custom_components.autopi.get_auto_zero_manager"
-        ) as mock_auto_zero_manager,
+        patch("custom_components.autopi.AutoPiTripCoordinator") as mock_trip_coordinator_class,
+        patch("custom_components.autopi.get_auto_zero_manager") as mock_auto_zero_manager,
     ):
         mock_coordinator = AsyncMock()
         mock_coordinator.async_config_entry_first_refresh = AsyncMock()
@@ -50,16 +44,12 @@ async def test_setup_entry(hass: HomeAssistant) -> None:
 
         mock_position_coordinator = AsyncMock()
         mock_position_coordinator.async_config_entry_first_refresh = AsyncMock()
-        mock_position_coordinator.get_unsupported_endpoints = MagicMock(
-            return_value=(set(), {})
-        )
+        mock_position_coordinator.get_unsupported_endpoints = MagicMock(return_value=(set(), {}))
         mock_position_coordinator_class.return_value = mock_position_coordinator
 
         mock_trip_coordinator = AsyncMock()
         mock_trip_coordinator.async_config_entry_first_refresh = AsyncMock()
-        mock_trip_coordinator.get_unsupported_endpoints = MagicMock(
-            return_value=(set(), {})
-        )
+        mock_trip_coordinator.get_unsupported_endpoints = MagicMock(return_value=(set(), {}))
         mock_trip_coordinator_class.return_value = mock_trip_coordinator
 
         mock_auto_zero = AsyncMock()

@@ -317,9 +317,7 @@ class AutoPiTrip:
         elif duration_str is None and data.get("state") in ("in_progress", "started"):
             # For in-progress trips, calculate duration from start time
             try:
-                start_time = datetime.fromisoformat(
-                    data["start_time_utc"].replace("Z", "+00:00")
-                )
+                start_time = datetime.fromisoformat(data["start_time_utc"].replace("Z", "+00:00"))
                 duration_seconds = int(
                     (datetime.now(start_time.tzinfo) - start_time).total_seconds()
                 )
@@ -346,9 +344,7 @@ class AutoPiTrip:
                 end_time = datetime.fromisoformat(end_time_str.replace("Z", "+00:00"))
             except ValueError:
                 # If parsing fails, use start time as fallback
-                end_time = datetime.fromisoformat(
-                    data["start_time_utc"].replace("Z", "+00:00")
-                )
+                end_time = datetime.fromisoformat(data["start_time_utc"].replace("Z", "+00:00"))
 
         # Handle end position - can be None for in-progress trips
         end_lat = 0.0
@@ -372,9 +368,7 @@ class AutoPiTrip:
 
         return cls(
             trip_id=data["id"],
-            start_time=datetime.fromisoformat(
-                data["start_time_utc"].replace("Z", "+00:00")
-            ),
+            start_time=datetime.fromisoformat(data["start_time_utc"].replace("Z", "+00:00")),
             end_time=end_time,
             start_lat=float(data["start_position_lat"]),
             start_lng=float(data["start_position_lng"]),
@@ -581,9 +575,7 @@ class ChargingSession:
             parts = duration_raw.split(":")
             if len(parts) == 3:
                 try:
-                    duration_seconds = (
-                        int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
-                    )
+                    duration_seconds = int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
                 except ValueError:
                     duration_seconds = None
 

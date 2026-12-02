@@ -50,9 +50,7 @@ async def async_setup_entry(
     trip_coordinator: AutoPiDataUpdateCoordinator = data.get("trip_coordinator")
     all_coordinators = data["coordinators"]
 
-    _LOGGER.debug(
-        "Setting up AutoPi sensors for config entry %s", config_entry.entry_id
-    )
+    _LOGGER.debug("Setting up AutoPi sensors for config entry %s", config_entry.entry_id)
 
     entities: list[SensorEntity] = []
 
@@ -102,47 +100,28 @@ async def async_setup_entry(
     if coordinator.data:
         for vehicle_id, vehicle in coordinator.data.items():
             try:
-                _LOGGER.debug(
-                    "Creating vehicle sensor for %s (%s)", vehicle.name, vehicle_id
-                )
+                _LOGGER.debug("Creating vehicle sensor for %s (%s)", vehicle.name, vehicle_id)
                 entities.append(AutoPiVehicleSensor(coordinator, vehicle_id))
-                if coordinator.is_endpoint_supported(
-                    ENDPOINT_KEY_VEHICLE_ALERTS, vehicle_id
-                ):
-                    entities.append(
-                        AutoPiVehicleAlertCountSensor(coordinator, vehicle_id)
-                    )
+                if coordinator.is_endpoint_supported(ENDPOINT_KEY_VEHICLE_ALERTS, vehicle_id):
+                    entities.append(AutoPiVehicleAlertCountSensor(coordinator, vehicle_id))
 
                 if coordinator.is_endpoint_supported(
                     ENDPOINT_KEY_OBD_DTCS, vehicle_id
-                ) or coordinator.is_endpoint_supported(
-                    ENDPOINT_KEY_DIAGNOSTICS, vehicle_id
-                ):
-                    entities.append(
-                        AutoPiVehicleDtcCountSensor(coordinator, vehicle_id)
-                    )
+                ) or coordinator.is_endpoint_supported(ENDPOINT_KEY_DIAGNOSTICS, vehicle_id):
+                    entities.append(AutoPiVehicleDtcCountSensor(coordinator, vehicle_id))
 
                 if coordinator.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id):
                     entities.append(AutoPiVehicleLastDtcSensor(coordinator, vehicle_id))
 
-                if coordinator.is_endpoint_supported(
-                    ENDPOINT_KEY_GEOFENCE_SUMMARY, vehicle_id
-                ):
+                if coordinator.is_endpoint_supported(ENDPOINT_KEY_GEOFENCE_SUMMARY, vehicle_id):
                     entities.append(AutoPiGeofenceCountSensor(coordinator, vehicle_id))
                     entities.append(AutoPiLocationCountSensor(coordinator, vehicle_id))
 
-                if coordinator.is_endpoint_supported(
-                    ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id
-                ):
-                    entities.append(
-                        AutoPiLastChargeDurationSensor(coordinator, vehicle_id)
-                    )
+                if coordinator.is_endpoint_supported(ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id):
+                    entities.append(AutoPiLastChargeDurationSensor(coordinator, vehicle_id))
 
                 # Add data field sensors if available (includes position sensors)
-                if (
-                    position_coordinator.data
-                    and vehicle_id in position_coordinator.data
-                ):
+                if position_coordinator.data and vehicle_id in position_coordinator.data:
                     vehicle_data = position_coordinator.data[vehicle_id]
                     if vehicle_data.data_fields:
                         available_fields = set(vehicle_data.data_fields.keys())
@@ -197,17 +176,11 @@ async def async_setup_entry(
                     )
 
                 # Add last communication sensor (position coordinator)
-                if position_coordinator.is_endpoint_supported(
-                    ENDPOINT_KEY_MOST_RECENT_POSITIONS
-                ):
-                    entities.append(
-                        AutoPiLastCommunicationSensor(position_coordinator, vehicle_id)
-                    )
+                if position_coordinator.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS):
+                    entities.append(AutoPiLastCommunicationSensor(position_coordinator, vehicle_id))
 
                 # Add event volume sensors
-                if coordinator.is_endpoint_supported(
-                    ENDPOINT_KEY_EVENTS_HISTOGRAM, vehicle_id
-                ):
+                if coordinator.is_endpoint_supported(ENDPOINT_KEY_EVENTS_HISTOGRAM, vehicle_id):
                     entities.extend(
                         [
                             AutoPiEventVolumeSensor(
@@ -261,20 +234,12 @@ async def async_setup_entry(
                 ):
                     trip_vehicle = trip_coordinator.data[vehicle_id]
                     if trip_vehicle.trip_count > 0:
+                        entities.append(AutoPiTripCountSensor(trip_coordinator, vehicle_id))
+                        entities.append(AutoPiLastTripDistanceSensor(trip_coordinator, vehicle_id))
                         entities.append(
-                            AutoPiTripCountSensor(trip_coordinator, vehicle_id)
+                            AutoPiTripLifetimeDistanceSensor(trip_coordinator, vehicle_id)
                         )
-                        entities.append(
-                            AutoPiLastTripDistanceSensor(trip_coordinator, vehicle_id)
-                        )
-                        entities.append(
-                            AutoPiTripLifetimeDistanceSensor(
-                                trip_coordinator, vehicle_id
-                            )
-                        )
-                        entities.append(
-                            AutoPiTripAverageSpeedSensor(trip_coordinator, vehicle_id)
-                        )
+                        entities.append(AutoPiTripAverageSpeedSensor(trip_coordinator, vehicle_id))
                         _LOGGER.debug(
                             "Created trip sensors for vehicle %s with %d trips",
                             vehicle.name,
@@ -622,9 +587,7 @@ class AutoPiGeofenceCountSensor(AutoPiVehicleEntity, SensorEntity):
             attrs["last_entered"] = (
                 summary.last_entered.isoformat() if summary.last_entered else None
             )
-            attrs["last_exited"] = (
-                summary.last_exited.isoformat() if summary.last_exited else None
-            )
+            attrs["last_exited"] = summary.last_exited.isoformat() if summary.last_exited else None
         return attrs
 
 
@@ -732,9 +695,7 @@ class AutoPiEventVolumeSensor(AutoPiVehicleEntity, SensorEntity):
     @property
     def native_value(self) -> int | None:
         """Return event volume."""
-        return self.coordinator.get_event_volume(
-            self._vehicle_id, self._tag, self._window
-        )
+        return self.coordinator.get_event_volume(self._vehicle_id, self._tag, self._window)
 
 
 class AutoPiUpdateDurationSensor(AutoPiEntity, SensorEntity):
@@ -767,9 +728,7 @@ class AutoPiUpdateDurationSensor(AutoPiEntity, SensorEntity):
         # Add listeners to all coordinators
         for _coord_name, coord in self._coordinators.items():
             if coord != self.coordinator:  # Already listening to primary coordinator
-                self.async_on_remove(
-                    coord.async_add_listener(self._handle_coordinator_update)
-                )
+                self.async_on_remove(coord.async_add_listener(self._handle_coordinator_update))
 
     @property
     def native_value(self) -> float | None:
@@ -860,9 +819,7 @@ class AutoPiTripCountSensor(AutoPiVehicleEntity, SensorEntity):
                 attrs["last_trip_id"] = vehicle.last_trip.trip_id
                 attrs["last_trip_date"] = vehicle.last_trip.end_time.isoformat()
                 attrs["last_trip_distance_km"] = vehicle.last_trip.distance_km
-                attrs["last_trip_duration_minutes"] = (
-                    vehicle.last_trip.duration_seconds // 60
-                )
+                attrs["last_trip_duration_minutes"] = vehicle.last_trip.duration_seconds // 60
 
         attrs["auto_zero_enabled"] = False
         return attrs
@@ -885,9 +842,7 @@ class AutoPiLastTripDistanceSensor(AutoPiVehicleEntity, SensorEntity):
         super().__init__(coordinator, vehicle_id, "last_trip_distance")
         self._attr_name = "Last Trip Distance"
 
-        _LOGGER.debug(
-            "Initialized last trip distance sensor for vehicle %s", vehicle_id
-        )
+        _LOGGER.debug("Initialized last trip distance sensor for vehicle %s", vehicle_id)
 
     @property
     def native_value(self) -> float | None:

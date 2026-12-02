@@ -277,9 +277,7 @@ class TestSpecificSensors:
         assert sensor.native_value == 60
         assert sensor._attr_name == "Vehicle Speed (OBD)"
         assert sensor._attr_device_class == SensorDeviceClass.SPEED
-        assert (
-            sensor._attr_native_unit_of_measurement == UnitOfSpeed.KILOMETERS_PER_HOUR
-        )
+        assert sensor._attr_native_unit_of_measurement == UnitOfSpeed.KILOMETERS_PER_HOUR
 
     def test_odometer_sensor_conversion(self, mock_coordinator, mock_vehicle):
         """Test odometer sensor converts meters to kilometers."""
@@ -326,9 +324,7 @@ class TestEVBatterySensors:
 
     def test_hv_battery_state_of_health_sensor(self, mock_coordinator, mock_vehicle):
         """Test HV battery state of health sensor is diagnostic."""
-        field = create_data_field(
-            "obd.oem_battery_state_of_health", "value", 103, "int"
-        )
+        field = create_data_field("obd.oem_battery_state_of_health", "value", 103, "int")
         mock_vehicle.data_fields = {"obd.oem_battery_state_of_health.value": field}
         mock_coordinator.data = {"123": mock_vehicle}
 
@@ -362,9 +358,7 @@ class TestEVBatterySensors:
 
     def test_hv_battery_energy_sensor_conversion(self, mock_coordinator, mock_vehicle):
         """Test HV battery energy sensor converts from 0.1 kWh steps to kWh."""
-        field = create_data_field(
-            "obd.oem_hv_battery_measured_energy", "value", 470.3, "float"
-        )
+        field = create_data_field("obd.oem_hv_battery_measured_energy", "value", 470.3, "float")
         mock_vehicle.data_fields = {"obd.oem_hv_battery_measured_energy.value": field}
         mock_coordinator.data = {"123": mock_vehicle}
 
@@ -375,9 +369,7 @@ class TestEVBatterySensors:
         assert sensor._attr_state_class == SensorStateClass.MEASUREMENT
         assert sensor._attr_native_unit_of_measurement == UnitOfEnergy.KILO_WATT_HOUR
 
-    def test_hv_battery_energy_sensor_ignores_non_numeric(
-        self, mock_coordinator, mock_vehicle
-    ):
+    def test_hv_battery_energy_sensor_ignores_non_numeric(self, mock_coordinator, mock_vehicle):
         """Test HV battery energy sensor returns None for a non-numeric value."""
         field = create_data_field(
             "obd.oem_hv_battery_measured_energy", "value", "unavailable", "str"
@@ -391,9 +383,7 @@ class TestEVBatterySensors:
 
     def test_hv_battery_max_cell_voltage_sensor(self, mock_coordinator, mock_vehicle):
         """Test HV battery max cell voltage sensor reports volts unscaled."""
-        field = create_data_field(
-            "obd.oem_hv_battery_max_cell_voltage", "value", 4.05, "float"
-        )
+        field = create_data_field("obd.oem_hv_battery_max_cell_voltage", "value", 4.05, "float")
         mock_vehicle.data_fields = {"obd.oem_hv_battery_max_cell_voltage.value": field}
         mock_coordinator.data = {"123": mock_vehicle}
 
@@ -406,9 +396,7 @@ class TestEVBatterySensors:
 
     def test_hv_battery_max_energy_sensor(self, mock_coordinator, mock_vehicle):
         """Test HV battery max energy sensor shares the 0.1 kWh conversion."""
-        field = create_data_field(
-            "obd.oem_hv_battery_max_energy", "value", 700.0, "float"
-        )
+        field = create_data_field("obd.oem_hv_battery_max_energy", "value", 700.0, "float")
         mock_vehicle.data_fields = {"obd.oem_hv_battery_max_energy.value": field}
         mock_coordinator.data = {"123": mock_vehicle}
 
@@ -432,9 +420,7 @@ class TestEVBatterySensors:
 
     def test_hv_battery_lifetime_counters_are_raw(self, mock_coordinator, mock_vehicle):
         """Test lifetime energy counters pass values through with no unit."""
-        used = create_data_field(
-            "obd.oem_hv_battery_lifetime_power_use", "value", 12345, "int"
-        )
+        used = create_data_field("obd.oem_hv_battery_lifetime_power_use", "value", 12345, "int")
         charged = create_data_field(
             "obd.oem_hv_battery_lifetime_charge_power", "value", 23456, "int"
         )
@@ -545,9 +531,7 @@ class TestSensorCreation:
             clear=False,
         ):
             available_fields = {"test.field", "obd.bat.level"}
-            sensors = create_data_field_sensors(
-                mock_coordinator, "123", available_fields
-            )
+            sensors = create_data_field_sensors(mock_coordinator, "123", available_fields)
 
             # Should still create valid sensors and log error for failed one
             assert len(sensors) == 1  # Only battery sensor created

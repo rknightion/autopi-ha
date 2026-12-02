@@ -26,6 +26,8 @@ dev = [
     "homeassistant-stubs>=2025.12.2",
     "ruff==0.17.6",
     "mypy",
+    "ty==1.0.0",
+    "ast-grep-cli==0.51.3",
     "bandit==1.9.4",
     "pytest-homeassistant-custom-component>=0.13.300",
     "pre-commit>=4.6.2",
@@ -115,10 +117,12 @@ exclude_dirs = ["tests", "scripts"]
 skips = ["B101", "B601"]
 
 [tool.ruff]
+extend = ".github/python/ruff.toml"
 target-version = "py314"
-line-length = 88
 
 [tool.ruff.lint]
+# Keep the current rule set during the format-only change; enable the shared rules separately.
+extend-select = []
 select = [
     "E",   # pycodestyle errors
     "W",   # pycodestyle warnings

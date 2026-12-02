@@ -20,9 +20,7 @@ from custom_components.autopi.types import AutoPiVehicle, DataFieldValue
 pytest_plugins = "pytest_homeassistant_custom_component"
 
 
-def create_mock_aiohttp_response(
-    status: int, json_data: dict | None = None, text: str = ""
-):
+def create_mock_aiohttp_response(status: int, json_data: dict | None = None, text: str = ""):
     """Create a mock aiohttp response for testing.
 
     Args:

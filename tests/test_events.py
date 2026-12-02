@@ -103,9 +103,7 @@ async def test_event_entity_attributes(mock_coordinator, mock_vehicle, mock_even
     assert attrs["recent_events"][0]["event"] == "charging"
 
 
-async def test_event_entity_event_handling(
-    hass: HomeAssistant, mock_coordinator, mock_vehicle
-):
+async def test_event_entity_event_handling(hass: HomeAssistant, mock_coordinator, mock_vehicle):
     """Test event entity handles device events."""
     event_entity = AutoPiVehicleEvent(mock_coordinator, "123")
     event_entity.hass = hass
