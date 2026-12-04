@@ -9,8 +9,14 @@ landing: pr
 Public repository carrying real vehicle data: no token, device UUID, vehicle id, VIN, plate, GPS
 coordinate or email in any tracked file or loop artifact (`AGENTS.md` has the sweep). `just check`
 is `fmt-check lint typecheck test`; hosted CI runs it, plus hassfest and HACS validation, as `ci-success`.
-Lanes run none of them on the host: the proof for `manifest.json`, `hacs.json` or the integration layout
-is that CI run. Always `uv run`, never a bare `python` or `pytest`.
+Before pushing, run cheap, Docker-free local formatting, light lint and typecheck (`just fmt` /
+`just fmt-check`, `just lint`, `just typecheck` via `uv run` with stdin from `/dev/null`) on changed
+files or packages so trivial errors fail locally. Keep full `just check` (`just test`), hassfest and
+HACS validation (`manifest.json`, `hacs.json` and integration layout) in hosted CI (`ci-success`).
+Do not wait on draft pull requests for red proof, do not wait for `main` runs between landings
+(verify `ci-required` once on final `main` after all merges), and do not re-sync branches on
+unrelated `main` moves unless there is a conflict or changed files overlap. Always `uv run`, never a
+bare `python` or `pytest`.
 
 Release Please versions the distributed integration in its manifest; the uv project metadata is not
 currently versioned by Release Please. If that changes, update the matching lockfile entry on the
