@@ -112,7 +112,7 @@ Secure configuration handling:
 
 ### Prerequisites
 
-- **Python**: 3.14.2 or later
+- **Python**: 3.14 (at least 3.14.2)
 - **Home Assistant**: Development environment
 - **Git**: Version control
 - **just**: Task runner

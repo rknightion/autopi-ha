@@ -46,7 +46,7 @@ Contribute code improvements and new features:
 ### Development Environment
 
 1. **Prerequisites**:
-   - Python 3.14.2 or later
+   - Python 3.14 (at least 3.14.2)
    - Git
    - `just`
    - `uv`

@@ -1,6 +1,6 @@
 """Shared test fixtures for AutoPi integration tests.
 
-This module provides centralized test fixtures using pytest-homeassistant-custom-component
+This module provides centralized test fixtures using pytest-homeassistant
 to ensure consistency across all tests and reduce boilerplate.
 """
 
@@ -15,9 +15,6 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.autopi.types import AutoPiVehicle, DataFieldValue
-
-# Enable custom integrations for all tests
-pytest_plugins = "pytest_homeassistant_custom_component"
 
 
 def create_mock_aiohttp_response(status: int, json_data: dict | None = None, text: str = ""):
@@ -43,7 +40,7 @@ def create_mock_aiohttp_response(status: int, json_data: dict | None = None, tex
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
-    """Automatically enable custom integrations for all tests."""
+    """Keep the Home Assistant fixture active even in tests that do not request hass."""
     return
 
 

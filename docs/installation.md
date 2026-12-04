@@ -13,8 +13,8 @@ This page provides detailed installation instructions for the AutoPi Home Assist
 
 | Component | Requirement | Notes |
 |-----------|------------|-------|
-| Home Assistant | 2025.8.0+ | Core or Supervised installation |
-| Python | 3.11+ | Handled automatically by Home Assistant |
+| Home Assistant | 2026.12.0 or newer | HACS enforces this minimum |
+| Python | 3.14 (at least 3.14.2) | Managed by Home Assistant |
 | Network | Internet access | Required for AutoPi API communication |
 | Storage | ~5MB | For integration files and cache |
 
