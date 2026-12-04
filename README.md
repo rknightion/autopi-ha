@@ -53,7 +53,7 @@ This integration follows Home Assistant best practices:
 
 ## Prerequisites
 
-- Home Assistant 2025.8.0 or newer
+- Home Assistant 2026.12.0 or newer
 - AutoPi account with API access
 - At least one AutoPi device installed in a vehicle
 
@@ -277,7 +277,8 @@ For development and testing:
 
 ## Development
 
-For development setup and guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Develop on Python 3.14 (at least 3.14.2) to match Home Assistant. For setup and guidelines, see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Quick Start
 

@@ -22,7 +22,7 @@ Install through HACS, then add the integration:
    search for **AutoPi**, and enter the API key.
 4. Select your vehicles, or leave the selection empty to monitor all of them.
 
-Requires Home Assistant 2025.8.0 or newer, which is what HACS enforces.
+HACS enforces the [minimum Home Assistant version](installation.md#system-requirements).
 
 ## Features
 
@@ -81,10 +81,9 @@ The integration currently supports:
 
 ## System Requirements
 
-- **Home Assistant**: 2025.8.0 or later
+- **Home Assistant**: See the [installation requirements](installation.md#system-requirements).
 - **AutoPi Account**: Active AutoPi cloud account
 - **API Access**: AutoPi API token with vehicle access
-- **Python**: 3.11+ (handled by Home Assistant)
 
 ## Getting Help
 
