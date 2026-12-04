@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0](https://github.com/rknightion/autopi-ha/compare/v0.10.1...v0.11.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* require home assistant 2026.12 ([#588](https://github.com/rknightion/autopi-ha/issues/588))
+
+### Features
+
+* require home assistant 2026.12 ([#588](https://github.com/rknightion/autopi-ha/issues/588)) ([6c5e0f9](https://github.com/rknightion/autopi-ha/commit/6c5e0f9212e2f88294f61cc496e5e16835ad8cd9))
+
 ## [0.10.1](https://github.com/rknightion/autopi-ha/compare/v0.10.0...v0.10.1) (2026-12-03)
 
 
