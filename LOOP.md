@@ -2,6 +2,7 @@
 tier: routine
 gate: just check
 ci-required: ci-success
+ci-budget: 10m
 grafana-stack: none
 tracker: github
 landing: pr
@@ -13,10 +14,16 @@ Before pushing, run changed-file formatting and light lint only (`uv run --locke
 and `uv run --locked ruff check <files>`, plus `just --fmt` if `justfile` changed), with no tests, no
 compiles, no typecheck (`ty`), no full-repo lint (`ast-grep` / `bandit`), and no local-load or
 concurrency caps. Keep full `just check` (`just test`), `typecheck`, hassfest and HACS validation
-(`manifest.json`, `hacs.json` and integration layout) in hosted CI (`ci-success`). Do not wait on
-draft pull requests for red proof (run red proof in parallel), do not wait for `main` runs between
-landings (verify `ci-required` once on final `main` after all merges), and do not re-sync branches on
-unrelated `main` moves unless there is a conflict or changed files overlap. Always `uv run`, never a
+(`manifest.json`, `hacs.json` and integration layout) in hosted CI (`ci-success`).
+Arm auto-merge once the head is clear and move on; wait for CI only when the next step needs the
+result (a red proof, an open stacked base, a repair log, a deploy proof). Red proof: push the red
+commit as a scratch draft PR on `<lane branch>-red-never-merge` titled `[never merge]`, open the
+real PR ready with `--no-auto`, arm it once the red run fails for the right reason, then close the
+scratch PR and delete its branch; a local test run is not a red proof. Before each landing read
+`main`'s latest `ci-success` state once, without waiting, and land only a fix while it is red; never
+wait for `main`'s merge run. Re-sync per run.md, plus when a merged PR changed a wiring-only file
+under Mutexes or `uv.lock`. Committed generated docs (`just docgen`) may be produced locally in a
+bounded batch. At stop, check `ci-required` once on final `main`. Always `uv run`, never a
 bare `python` or `pytest`.
 
 Release Please versions the distributed integration in its manifest; the uv project metadata is not
