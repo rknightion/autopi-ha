@@ -73,7 +73,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Set up uv
-        uses: rknightion/.github/.github/actions/setup-uv@19e19a3020965abc8c033b2f9a045e3f520b264c # v1.42.4
+        uses: rknightion/.github/.github/actions/setup-uv@ded092eb0d69fd0f1a7581c8d8f1f74919b56abc # v1.42.5
 
       - name: Set up just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
