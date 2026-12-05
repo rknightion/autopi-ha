@@ -149,10 +149,10 @@ repos:
     hooks:
     -   id: check-github-workflows
 
--   repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
+-   repo: https://github.com/betterleaks/betterleaks
+    rev: 768c4b6a5c6fd9a85bff89435fa4750dd2d814fa # v2.0.0-rc.17
     hooks:
-    -   id: gitleaks
+    -   id: betterleaks
 
 # Global excludes (your existing excludes are good)
 exclude: |
