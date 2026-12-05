@@ -123,7 +123,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: rknightion/.github/.github/workflows/ac-evidence.yml@ded092eb0d69fd0f1a7581c8d8f1f74919b56abc # v1.42.5
+    uses: rknightion/.github/.github/workflows/ac-evidence.yml@1fdc4c4815f201294b83e6be34932db5e9f1ecd0 # v1.43.0
 
   # The lines a pull request adds carry no identifier, email address, public address or credential
   # shape. The reusable fails on any event but pull_request, so it runs on pull requests only.
@@ -132,7 +132,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@ded092eb0d69fd0f1a7581c8d8f1f74919b56abc # v1.42.5
+    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@1fdc4c4815f201294b83e6be34932db5e9f1ecd0 # v1.43.0
 
   # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
   zizmor:
@@ -140,7 +140,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: rknightion/.github/.github/workflows/zizmor.yml@ded092eb0d69fd0f1a7581c8d8f1f74919b56abc # v1.42.5
+    uses: rknightion/.github/.github/workflows/zizmor.yml@1fdc4c4815f201294b83e6be34932db5e9f1ecd0 # v1.43.0
     with:
       enforce: true
 
