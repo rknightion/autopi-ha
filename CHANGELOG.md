@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.1](https://github.com/rknightion/autopi-ha/compare/v0.11.0...v0.11.1) (2026-12-05)
+
+
+### Documentation
+
+* **loop:** align LOOP.md landing rules and add ci-budget ([#594](https://github.com/rknightion/autopi-ha/issues/594)) ([d93d530](https://github.com/rknightion/autopi-ha/commit/d93d5305e82dcae77b5d32138e3f05ae9ce1df42))
+* **loop:** allow changed-file formatting/lint and align landing rules ([#593](https://github.com/rknightion/autopi-ha/issues/593)) ([c621760](https://github.com/rknightion/autopi-ha/commit/c62176080d52da228804d67b6dc97b1f197514d3))
+* **loop:** allow cheap local checks and speed up landing rules ([#591](https://github.com/rknightion/autopi-ha/issues/591)) ([d0a17b8](https://github.com/rknightion/autopi-ha/commit/d0a17b895039febe7ba2b2d6336b410c4734a62c))
+
+
+### Miscellaneous Chores
+
+* **deps:** update dependency ty to v1.2.0 ([#597](https://github.com/rknightion/autopi-ha/issues/597)) ([928c3d4](https://github.com/rknightion/autopi-ha/commit/928c3d4bb0825eee3030fdaa4afd467bca04152b))
+* **deps:** update rknightion/.github action to v1.42.4 ([#595](https://github.com/rknightion/autopi-ha/issues/595)) ([b67b78f](https://github.com/rknightion/autopi-ha/commit/b67b78f0573eaf8b4ef7fd671a188ae02a53ca83))
+* **deps:** update rknightion/.github action to v1.42.4 ([#596](https://github.com/rknightion/autopi-ha/issues/596)) ([ad65fa6](https://github.com/rknightion/autopi-ha/commit/ad65fa6d02849e7e2ca810d7617273e1d2b2d432))
+* **vended:** sync from rknightion/.github main ([#598](https://github.com/rknightion/autopi-ha/issues/598)) ([fbb176e](https://github.com/rknightion/autopi-ha/commit/fbb176eb8825a4a372462e0cc376d998757cad73))
+
 ## [0.11.0](https://github.com/rknightion/autopi-ha/compare/v0.10.1...v0.11.0) (2026-12-04)
 
 
