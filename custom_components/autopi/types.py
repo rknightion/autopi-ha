@@ -49,7 +49,7 @@ class PositionData(TypedDict):
     """TypedDict for position data from API."""
 
     ts: str
-    utc: None | str
+    utc: str | None
     course_over_ground: float
     speed_over_ground: float
     altitude: float

@@ -1580,10 +1580,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                             "source": "recent_stats",
                         }
                     )
-                    if "standstill" in latest_event.tag:
-                        movement_state = False
-                    else:
-                        movement_state = True
+                    movement_state = "standstill" not in latest_event.tag
 
                 if movement_state is None and vehicle_copy.data_fields:
                     speed_value = None

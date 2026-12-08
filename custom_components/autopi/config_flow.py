@@ -261,10 +261,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._discovered_vehicle = discovery_info
 
         # Create a user-friendly title
-        if license_plate:
-            title = f"{vehicle_name} ({license_plate})"
-        else:
-            title = vehicle_name
+        title = f"{vehicle_name} ({license_plate})" if license_plate else vehicle_name
 
         _LOGGER.debug("Discovered new AutoPi vehicle: %s (ID: %s)", title, vehicle_id)
 
@@ -334,10 +331,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         vehicle_name = self._discovered_vehicle["vehicle_name"]
         license_plate = self._discovered_vehicle.get("license_plate", "")
 
-        if license_plate:
-            description = f"{vehicle_name} ({license_plate})"
-        else:
-            description = vehicle_name
+        description = f"{vehicle_name} ({license_plate})" if license_plate else vehicle_name
 
         return self.async_show_form(
             step_id="discovery_confirm",
