@@ -123,7 +123,7 @@ class AutoZeroManager:
                     try:
                         vehicle_id = metric_data["vehicle_id"]
                         field_id = metric_data["field_id"]
-                        zeroed_at = datetime.fromisoformat(metric_data["zeroed_at"])
+                        zeroed_at: datetime = datetime.fromisoformat(metric_data["zeroed_at"])
 
                         metric_key = (vehicle_id, field_id)
                         # Only restore if the metric should still be zeroed
