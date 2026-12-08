@@ -6,9 +6,7 @@ to ensure consistency across all tests and reduce boilerplate.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -288,7 +286,6 @@ async def mock_coordinator(hass: HomeAssistant, mock_autopi_client, mock_vehicle
     Tests can further customize the coordinator data as needed.
     """
     from custom_components.autopi.coordinator import AutoPiDataUpdateCoordinator
-    from unittest.mock import Mock
 
     # Create a mock config entry
     mock_entry = Mock()

@@ -17,11 +17,6 @@ from custom_components.autopi.const import (
     DEFAULT_BASE_URL,
     DOMAIN,
 )
-from custom_components.autopi.exceptions import (
-    AutoPiAPIError,
-    AutoPiAuthenticationError,
-    AutoPiConnectionError,
-)
 
 from .conftest import create_mock_aiohttp_response
 
@@ -466,4 +461,3 @@ class TestConfigFlowDiscovery:
         """Test that discovering already configured vehicle aborts."""
         # Note: This test requires complex Home Assistant flow manager setup
         # to properly test unique_id abort functionality
-        pass

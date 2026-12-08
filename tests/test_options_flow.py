@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, Mock, patch
 
-import pytest
 from homeassistant import data_entry_flow
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
@@ -293,6 +292,7 @@ class TestOptionsFlowAPIKeyUpdate:
         # API key update returns abort, not create_entry
         assert result["type"] == data_entry_flow.FlowResultType.ABORT
         assert result["reason"] == "api_key_updated"
+        mock_reload.assert_called_once_with(entry.entry_id)
 
     async def test_update_api_key_with_invalid_key(
         self, hass: HomeAssistant, mock_config_entry_data, mock_config_entry_options

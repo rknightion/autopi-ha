@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
-import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.autopi.binary_sensor import async_setup_entry
 from custom_components.autopi.const import DOMAIN
-from datetime import UTC, datetime
-
 from custom_components.autopi.types import AutoPiVehicle, DataFieldValue
 
 

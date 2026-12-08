@@ -164,7 +164,8 @@ ignore = [
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["ALL"]
+# Pytest tests rely on assert statements.
+"tests/*" = ["S101"]
 # Agent-harness tooling, not integration code.
 ".claude/hooks/*" = ["ALL"]
 
