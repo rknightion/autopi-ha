@@ -1,4 +1,4 @@
 line-length = 100
 
 [lint]
-extend-select = ["PGH", "TID251"]
+extend-select = ["PGH", "TID251", "I", "UP", "B", "C4", "SIM", "RUF"]
