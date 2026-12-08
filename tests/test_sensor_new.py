@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import Mock
 
-import pytest
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from custom_components.autopi.const import DOMAIN
+from custom_components.autopi.coordinator import (
+    ENDPOINT_KEY_CHARGING_SESSIONS,
+    ENDPOINT_KEY_EVENTS_HISTOGRAM,
+    ENDPOINT_KEY_FLEET_ALERTS,
+    ENDPOINT_KEY_FLEET_VEHICLE_SUMMARY,
+    ENDPOINT_KEY_MOST_RECENT_POSITIONS,
+    ENDPOINT_KEY_VEHICLE_ALERTS,
+)
 from custom_components.autopi.sensor import (
     AutoPiEventVolumeSensor,
     AutoPiFleetAlertCountSensor,
@@ -21,18 +27,10 @@ from custom_components.autopi.sensor import (
     AutoPiTripCountSensor,
     AutoPiTripLifetimeDistanceSensor,
     AutoPiUpdateDurationSensor,
-    AutoPiVehicleCountSensor,
     AutoPiVehicleAlertCountSensor,
+    AutoPiVehicleCountSensor,
     AutoPiVehicleSensor,
     async_setup_entry,
-)
-from custom_components.autopi.coordinator import (
-    ENDPOINT_KEY_CHARGING_SESSIONS,
-    ENDPOINT_KEY_EVENTS_HISTOGRAM,
-    ENDPOINT_KEY_FLEET_ALERTS,
-    ENDPOINT_KEY_FLEET_VEHICLE_SUMMARY,
-    ENDPOINT_KEY_MOST_RECENT_POSITIONS,
-    ENDPOINT_KEY_VEHICLE_ALERTS,
 )
 from custom_components.autopi.types import (
     AutoPiTrip,
@@ -481,15 +479,13 @@ class TestAsyncSetupEntry:
         mock_coordinator._fleet_alerts = []
 
         def base_supported(endpoint_key, vehicle_id=None):
-            if endpoint_key in {
+            return endpoint_key not in {
                 ENDPOINT_KEY_FLEET_ALERTS,
                 ENDPOINT_KEY_FLEET_VEHICLE_SUMMARY,
                 ENDPOINT_KEY_VEHICLE_ALERTS,
                 ENDPOINT_KEY_CHARGING_SESSIONS,
                 ENDPOINT_KEY_EVENTS_HISTOGRAM,
-            }:
-                return False
-            return True
+            }
 
         mock_coordinator.is_endpoint_supported = Mock(side_effect=base_supported)
 
@@ -497,9 +493,7 @@ class TestAsyncSetupEntry:
         mock_position_coordinator.data = {str(mock_vehicle.id): mock_vehicle}
 
         def position_supported(endpoint_key, vehicle_id=None):
-            if endpoint_key == ENDPOINT_KEY_MOST_RECENT_POSITIONS:
-                return False
-            return True
+            return endpoint_key != ENDPOINT_KEY_MOST_RECENT_POSITIONS
 
         mock_position_coordinator.is_endpoint_supported = Mock(side_effect=position_supported)
 
