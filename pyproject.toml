@@ -30,7 +30,7 @@ dev = [
     "ast-grep-cli==0.51.3",
     "bandit==1.9.4",
     "pytest-cov>=7.1.0",
-    "pytest-homeassistant==2026.12.1",
+    "pytest-homeassistant==2026.12.2",
     "pre-commit>=4.6.2",
 ]
 
