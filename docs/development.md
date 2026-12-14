@@ -329,7 +329,7 @@ just check
 ### Pre-commit Hooks
 
 Run `just setup` to install the locked tools and hooks. The Python hooks use the same
-Ruff, ty and pytest versions as CI. See [the hook configuration](../.pre-commit-config.yaml)
+Ruff, ty and pytest versions as CI. See [the hook configuration](https://github.com/rknightion/autopi-ha/blob/main/.pre-commit-config.yaml)
 for the other checks.
 
 ### Testing Standards
