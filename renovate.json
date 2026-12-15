@@ -2,6 +2,11 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "packageRules": [
     {
+      "description": "Home Assistant still caps Python below 3.15, so hold the devcontainer image there. Lift this when Home Assistant allows 3.15.",
+      "matchPackageNames": ["mcr.microsoft.com/devcontainers/python"],
+      "allowedVersions": "<3.15"
+    },
+    {
       "description": "Do not bump requires-python; the floor tracks Home Assistant's supported Python and is managed manually",
       "matchDepNames": ["python"],
       "enabled": false
