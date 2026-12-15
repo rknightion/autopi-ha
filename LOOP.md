@@ -15,13 +15,7 @@ and `uv run --locked ruff check <files>`, plus `just --fmt` if `justfile` change
 compiles, no typecheck (`ty`), no full-repo lint (`ast-grep` / `bandit`), and no local-load or
 concurrency caps. Keep full `just check` (`just test`), `typecheck`, hassfest and HACS validation
 (`manifest.json`, `hacs.json` and integration layout) in hosted CI (`ci-success`).
-Arm auto-merge once the head is clear and move on; wait for CI only when the next step needs the
-result (a red proof, an open stacked base, a repair log, a deploy proof). Red proof: push the red
-commit as a scratch draft PR on `<lane branch>-red-never-merge` titled `[never merge]`, open the
-real PR ready with `--no-auto`, arm it once the red run fails for the right reason, then close the
-scratch PR and delete its branch; a local test run is not a red proof. Before each landing read
-`main`'s latest `ci-success` state once, without waiting, and land only a fix while it is red; never
-wait for `main`'s merge run. Re-sync per run.md, plus when a merged PR changed a wiring-only file
+Follow the common landing rules. On red `ci-success`, land only a fix. Re-sync per run.md, plus when a merged PR changed a wiring-only file
 under Mutexes or `uv.lock`. Committed generated docs (`just docgen`) may be produced locally in a
 bounded batch. At stop, check `ci-required` once on final `main`. Always `uv run`, never a
 bare `python` or `pytest`.
@@ -34,12 +28,6 @@ The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (mainta
 
 ## Queue
 
-- The queue is open issues labelled `ready` (`gh issue list --state open --label ready`).
-- A charter selects among ready issues by kind, area, repo-local labels and priority (`p1` to `p3`).
-  Never queue a `needs-owner` or
-  `needs-triage` issue.
-- Only the root writes issues and labels, using `gh`. A lane returns the status and
-  the AC ticks it wants.
 - A queue row names the issue as `#N`. A legacy board id (`APH-0001`) resolves with `just issue <ID>`;
   `.github/tracker/id-map.json` is the map; a row naming only a legacy id fails `loop-lint queue`.
 
