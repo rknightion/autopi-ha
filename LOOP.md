@@ -29,7 +29,7 @@ The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (mainta
 ## Queue
 
 - A queue row names the issue as `#N`. A legacy board id (`APH-0001`) resolves with `just issue <ID>`;
-  `.github/tracker/id-map.json` is the map; a row naming only a legacy id fails `loop-lint queue`.
+  `.github/tracker/id-map.json` is the map.
 
 ## Credentials
 
