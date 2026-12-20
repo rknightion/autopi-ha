@@ -1,205 +1,149 @@
-# AutoPi Integration for Home Assistant
+# autopi-ha - AutoPi vehicle telematics for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg?style=flat-square)](https://github.com/hacs/integration)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg?style=flat-square)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/release/rknightion/autopi-ha.svg?style=flat-square)](https://github.com/rknightion/autopi-ha/releases)
-[![License](https://img.shields.io/github/license/rknightion/autopi-ha.svg?style=flat-square)](LICENSE)
-[![Tests](https://github.com/rknightion/autopi-ha/workflows/Tests/badge.svg)](https://github.com/rknightion/autopi-ha/actions/workflows/tests.yml)
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Frknightion%2Fautopi-ha.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Frknightion%2Fautopi-ha?ref=badge_shield)
+[![Documentation](https://img.shields.io/badge/docs-m7kni.io-003f40.svg?style=flat-square)](https://m7kni.io/autopi-ha/)
+[![Tests](https://github.com/rknightion/autopi-ha/actions/workflows/tests.yml/badge.svg)](https://github.com/rknightion/autopi-ha/actions/workflows/tests.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/autopi-ha/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/autopi-ha)
-[![Documentation](https://img.shields.io/badge/docs-m7kni.io-blue.svg)](https://m7kni.io/autopi-ha)
+[![License](https://img.shields.io/github/license/rknightion/autopi-ha.svg?style=flat-square)](LICENSE)
 
-![AutoPi Logo](docs/images/logo.png)
+Home Assistant custom integration for [AutoPi.io](https://autopi.io) vehicle telematics, distributed through the default HACS store. It polls the AutoPi cloud API to expose GPS location, trip summaries, OBD-II diagnostics, EV high-voltage battery telemetry, fleet alerts, and vehicle events as native Home Assistant devices and entities.
 
-This custom integration allows you to monitor your AutoPi vehicle tracking devices through Home Assistant. AutoPi combines OBD-II diagnostic data with GPS tracking to provide comprehensive vehicle monitoring and analytics.
+This integration is read-only and uses cloud polling (`cloud_polling`, Home Assistant Silver quality scale). It requires an AutoPi account and outbound internet access; it does not send commands to vehicles or run offline. See [When to use this](https://m7kni.io/autopi-ha/comparison/) for scope boundaries.
 
-## Features
+## How it works
 
-- 🚗 **Vehicle Diagnostic Data**
-  - Engine parameters (RPM, coolant temperature, intake air temperature)
-  - Fuel system status and consumption
-  - Vehicle speed and odometer readings
-  - Engine load and throttle position
-  - Battery voltage and electrical system health
-  - Diagnostic trouble codes (DTCs)
-  - Emissions data (O2 sensor readings, catalyst efficiency)
+```mermaid
+flowchart LR
+    device["AutoPi device (OBD-II and GPS)"] --> api["AutoPi Cloud API (read-only APIToken)"]
+    api --> coordinator["Home Assistant AutoPi coordinator"]
+    coordinator --> tracker["Device tracker (GPS location)"]
+    coordinator --> sensors["Sensors and binary sensors (OBD-II, EV, trips)"]
+    coordinator --> events["Event entities (vehicle, DTC and RFID)"]
+```
 
-- 📍 **GPS Tracking & Location**
-  - Real-time vehicle location
-  - Trip tracking and history
-  - Geofencing capabilities
-  - Speed monitoring and alerts
-  - Route optimization data
+Each vehicle in your AutoPi account is registered as a Home Assistant device. Telemetry sensors are created dynamically from the data fields each vehicle actually reports, so unused OBD-II or EV fields do not clutter your instance.
 
-- 🔄 **Automatic Device Discovery** - Automatically discovers all AutoPi devices in your account
-- ⚙️ **Flexible Configuration**
-  - Select specific vehicles to monitor or monitor all
-  - Configurable update interval (default: 5 minutes for real-time vehicle data)
-  - Auto-discovery can be enabled/disabled
-  - Configurable discovery interval for new devices
-- 📊 **Real-time Updates** - Fetches latest vehicle data at your configured interval
-- 🏢 **Multi-Vehicle Support** - Monitors multiple vehicles across your AutoPi account
-- 📱 **Device-Centric Design** - Each AutoPi device is registered as a device with its metrics as entities
+## Quick start
 
-## Device and Entity Structure
+### Prerequisites
 
-This integration follows Home Assistant best practices:
-- **Devices**: Each physical AutoPi device/vehicle is registered as a device in Home Assistant
-- **Entities**: Each metric from a vehicle (speed, RPM, location, etc.) is a separate entity
-- This allows you to:
-  - Assign vehicles to different areas/zones
-  - View all metrics from a vehicle in one place
-  - Create automations based on specific vehicle conditions
-  - Disable individual metrics you don't need
-
-## Prerequisites
-
-- Home Assistant 2026.12.0 or newer
-- AutoPi account with API access
+- Home Assistant `2026.12.0` or newer
+- An active AutoPi account with an API token generated at [app.autopi.io](https://app.autopi.io) (**Account Settings -> API Tokens**)
 - At least one AutoPi device installed in a vehicle
 
-## Installation
+### Install via HACS (recommended)
 
 [![Open your Home Assistant instance and install AutoPi from the default HACS store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rknightion&repository=autopi-ha&category=integration)
 
-### HACS Installation (Recommended)
+1. Open **HACS -> Integrations** in Home Assistant.
+2. Search for **AutoPi** in the default repository and install it.
+3. Restart Home Assistant.
 
-1. Open HACS in your Home Assistant instance
-2. Click on **Integrations**
-3. Search for **AutoPi** in the default HACS integrations list
-4. Install the integration
-5. Restart Home Assistant
+### Manual installation
 
-### Manual Installation
+```bash
+wget -O autopi.zip https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip
+unzip autopi.zip -d /config/custom_components/
+```
 
-1. Download the latest release from the [releases page](https://github.com/rknightion/autopi-ha/releases)
-2. Extract the `custom_components/autopi` folder to your Home Assistant's `custom_components` directory
-3. Restart Home Assistant
+Restart Home Assistant after extracting `custom_components/autopi`.
 
-## Configuration
+### Configure in Home Assistant
 
-### Getting your AutoPi API Key
+1. Go to **Settings -> Devices & Services -> Add Integration**.
+2. Search for **AutoPi** and enter your AutoPi API key (optional: custom API base URL, default `https://api.autopi.io`).
+3. Select the vehicles to monitor.
 
-1. Log in to your [AutoPi Cloud](https://my.autopi.io)
-2. Navigate to your account settings
-3. Go to "API Access" or "Developer Settings"
-4. Generate a new API key or use an existing one
+## What it exposes
 
-### Adding the Integration
+| Domain | Coverage |
+| --- | --- |
+| `device_tracker` | Per-vehicle GPS coordinates, accuracy, and Home Assistant zone tracking |
+| `sensor` (OBD-II and engine) | RPM, OBD speed, throttle position, engine load, engine run time, ignition state, coolant/intake/ambient temperature, fuel level/rate, odometer, and DTC counts |
+| `sensor` (EV battery and charging) | HV battery state of charge, state of health, pack and cell voltage/temperature, available and max energy, charging state, remaining range, and last charge duration |
+| `sensor` (GPS, motion and trips) | Altitude, heading, GPS speed, satellites, precision, X/Y/Z accelerometer, last trip distance, average speed, trip count, and lifetime distance |
+| `binary_sensor` | Movement, ignition running, battery charging, charging in progress, and tracker connectivity |
+| `event` | Vehicle events, simplified events, OBD DTC events, and RFID events |
+| `sensor` (fleet and diagnostics) | Vehicle count, fleet alert count, fleet vehicle summary, geofence and location counts, and coordinator update duration |
 
-1. Go to Settings → Devices & Services in Home Assistant
-2. Click "Add Integration"
-3. Search for "AutoPi"
-4. Enter your API key when prompted
-5. Select your vehicles from the dropdown or leave empty to monitor all
-6. Configure update interval and auto-discovery settings
+See the generated [Entity reference](https://m7kni.io/autopi-ha/entities/) for exact device classes, units, state classes, and field mappings, and [Entity naming](https://m7kni.io/autopi-ha/naming-conventions/) for naming rules.
 
-### Configuration Options
+## Configuration options
 
-After setup, you can modify options by clicking "Configure" on the integration:
-- **Update Interval**: How often to fetch vehicle data (minimum 60 seconds, default 300 seconds/5 minutes)
-- **Enable Auto-Discovery**: Automatically discover and add new AutoPi devices
-- **Device Discovery Interval**: How often to scan for new devices when auto-discovery is enabled
+After setup, open **Settings -> Devices & Services -> AutoPi -> Configure** to adjust:
 
-## Documentation
+- **Update Interval** - How often to poll the AutoPi API, from `1` to `10` minutes (default: `1` minute).
+- **Auto-zero Metrics (BETA)** - Automatically zeroes stale motion/engine metrics after 15 minutes without fresh data (requires a 1-minute update interval).
+- **Suppress Accelerometer When Stationary** - Stops X/Y/Z acceleration updates while the vehicle is stationary (enabled by default).
+- **Auto-discover New Vehicles** - Automatically surfaces newly added vehicles from your AutoPi fleet on the integrations page (enabled by default).
+- **Update API Key** - Rotate your AutoPi API token without removing the integration or losing entity history.
 
-📚 **[Full Documentation](https://m7kni.io/autopi-ha)** - Comprehensive guides, API reference, and troubleshooting
-
-## Supported Data Types
-
-### Currently Supported
-- **OBD-II Diagnostic Data**
-  - Engine RPM, speed, throttle position
-  - Coolant temperature, intake air temperature
-  - Fuel system status, fuel consumption
-  - Battery voltage, engine load
-  - Diagnostic trouble codes (DTCs)
-- **GPS & Location Data**
-  - Real-time coordinates, altitude
-  - Trip data, mileage tracking
-  - Speed monitoring
-- **Device Health & Status**
-  - AutoPi device connectivity
-  - Signal strength, power status
-
-### Planned Support
-- Advanced trip analytics
-- Predictive maintenance alerts
-- Fleet management features
-
-## Entity Naming
-
-Entities are created with the following naming pattern:
-- `sensor.{vehicle_name}_{data_type}`
-- `binary_sensor.{vehicle_name}_{status_type}`
-- `device_tracker.{vehicle_name}`
-
-For example:
-- `sensor.my_car_rpm`
-- `sensor.my_car_coolant_temperature`
-- `sensor.my_car_fuel_level`
-- `device_tracker.my_car`
-- `binary_sensor.my_car_engine_running`
-
-## Attributes
-
-Each sensor entity includes the following attributes:
-- `device_id`: AutoPi device ID
-- `vehicle_id`: Vehicle identifier
-- `last_updated`: Timestamp of last data reading
-- `unit_system`: Imperial or metric units
+See the [Configuration guide](https://m7kni.io/autopi-ha/configuration/) and [API optimisation](https://m7kni.io/autopi-ha/api-optimization/) for tuning API call volume.
 
 ## Examples
 
-### Automation Example
+### Automation example
 
 ```yaml
 automation:
-  - alias: "Low Fuel Alert"
-    trigger:
-      - platform: numeric_state
-        entity_id: sensor.my_car_fuel_level
+  - alias: "Low fuel alert"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.my_car_fuel_level_obd
         below: 10
-    action:
-      - service: notify.mobile_app
+    actions:
+      - action: notify.mobile_app
         data:
-          title: "Low Fuel Warning!"
-          message: "Your car fuel level is below 10%"
+          title: "Low fuel warning"
+          message: "Vehicle fuel level is below 10%."
 
-  - alias: "Vehicle Started"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.my_car_engine_running
-        to: "on"
-    action:
-      - service: notify.mobile_app
+  - alias: "EV charging complete"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.my_ev_hv_battery_state_of_charge
+        above: 80
+    actions:
+      - action: notify.mobile_app
         data:
-          title: "Vehicle Started"
-          message: "Your car engine has been started"
+          title: "EV charge target reached"
+          message: "High-voltage battery state of charge is above 80%."
 ```
 
-### Dashboard Card Example
+### Dashboard card example
 
 ```yaml
 type: entities
-title: Vehicle Status
+title: Vehicle status
 entities:
-  - entity: sensor.my_car_rpm
-    name: Engine RPM
-  - entity: sensor.my_car_coolant_temperature
-    name: Coolant Temp
-  - entity: sensor.my_car_fuel_level
-    name: Fuel Level
-  - entity: binary_sensor.my_car_engine_running
-    name: Engine Status
   - entity: device_tracker.my_car
     name: Location
+  - entity: binary_sensor.my_car_moving
+    name: Moving
+  - entity: sensor.my_car_gps_speed
+    name: Speed
+  - entity: sensor.my_car_fuel_level_obd
+    name: Fuel level
+  - entity: sensor.my_car_last_trip_distance
+    name: Last trip
 ```
 
-## Debugging and Troubleshooting
+## Documentation
 
-### Enable Debug Logging
+Full documentation is hosted at [m7kni.io/autopi-ha](https://m7kni.io/autopi-ha/):
 
-To enable debug logging for this integration, add the following to your `configuration.yaml`:
+- [Getting started](https://m7kni.io/autopi-ha/getting-started/)
+- [Installation](https://m7kni.io/autopi-ha/installation/)
+- [Configuration](https://m7kni.io/autopi-ha/configuration/)
+- [Entity reference](https://m7kni.io/autopi-ha/entities/)
+- [API optimisation](https://m7kni.io/autopi-ha/api-optimization/)
+- [Troubleshooting](https://m7kni.io/autopi-ha/troubleshooting/)
+- [Security](https://m7kni.io/autopi-ha/security/)
+- [When to use this](https://m7kni.io/autopi-ha/comparison/)
+
+## Debugging
+
+Enable debug logging in `configuration.yaml` to inspect API calls, entity creation, and polling intervals (this also enables `aiohttp` logging for the integration):
 
 ```yaml
 logger:
@@ -208,120 +152,24 @@ logger:
     custom_components.autopi: debug
 ```
 
-This will show detailed information about:
-- Device discovery
-- API calls and responses
-- Entity creation
-- Update intervals
-- Any errors or warnings
-
-### Common Issues
-
-#### No devices found
-- Verify your API key has access to your AutoPi account
-- Check that you have AutoPi devices registered to your account
-- Ensure the devices are online and reporting data
-- Check debug logs for specific error messages
-
-#### Authentication errors
-- Regenerate your API key in the AutoPi Cloud
-- Remove and re-add the integration with the new key
-
-#### Missing vehicle data
-- Some vehicles don't support all OBD-II parameters
-- Check the vehicle compatibility in AutoPi Cloud
-- Verify the device has been reporting data recently
-- Enable debug logging to see what metrics are being received
-
-#### Slow updates
-- AutoPi devices may have varying update frequencies based on configuration
-- Check your configured update interval in the integration options
-- Note that more frequent polling won't get newer data if the devices haven't updated
-
-### Testing Locally
-
-For development and testing:
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/rknightion/autopi-ha.git
-   cd autopi-ha
-   ```
-
-2. **Set up development environment**
-   ```bash
-   # Install UV if you haven't already
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-
-   # Install just if you haven't already: https://just.systems/man/en/chapter_4.html
-
-   # Install dependencies and commit hooks
-   just setup
-   ```
-
-3. **Run tests**
-   ```bash
-   just test
-   ```
-
-4. **Test in Home Assistant**
-   - Copy the `custom_components/autopi` folder to your Home Assistant config directory
-   - Restart Home Assistant
-   - Add the integration through the UI
-   - Monitor logs for any issues
-
-5. **Validate with hassfest**
-   ```bash
-   uv run python -m script.hassfest
-   ```
+For common authentication, missing-data, and polling issues, see [Troubleshooting](https://m7kni.io/autopi-ha/troubleshooting/).
 
 ## Development
 
-Develop on Python 3.14 (at least 3.14.2) to match Home Assistant. For setup and guidelines, see
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
-### Quick Start
+Development uses Python `3.14.2` or newer, `uv`, and `just`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Development guide](https://m7kni.io/autopi-ha/development/) for contributor guidelines.
 
 ```bash
-# Clone the repository
 git clone https://github.com/rknightion/autopi-ha.git
 cd autopi-ha
-
-# Install UV if you haven't already
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Install just if you haven't already: https://just.systems/man/en/chapter_4.html
-
-# Set up the development environment
 just setup
-
-# Run tests
-just test
-
-# Run linters and formatting
-just lint
-just typecheck
-just fmt
+just check
 ```
 
-## Contributing
+Run `just --list` to see all formatting, linting, type checking, test, and `docgen` tasks. Hosted CI additionally validates the integration with Home Assistant `hassfest` and HACS validation.
 
-We welcome contributions! Please see our [Development Guide](https://m7kni.io/autopi-ha/development/) for detailed information on setting up your development environment and contributing to the project.
+## Licence
 
-### Quick Start for Developers
-
-1. Fork the repository
-2. Create a feature branch
-3. Follow the guidelines in the [Development Guide](https://m7kni.io/autopi-ha/development/)
-4. Submit a pull request
-
-For detailed instructions, see the [Development Guide](https://m7kni.io/autopi-ha/development/).
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Frknightion%2Fautopi-ha.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Frknightion%2Fautopi-ha?ref=badge_large)
+Licensed under the Apache License 2.0 - see [LICENSE](LICENSE) for details.
 
 ## Disclaimer
 
