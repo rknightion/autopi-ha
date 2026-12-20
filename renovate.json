@@ -10,6 +10,11 @@
       "description": "Do not bump requires-python; the floor tracks Home Assistant's supported Python and is managed manually",
       "matchDepNames": ["python"],
       "enabled": false
+    },
+    {
+      "description": "pytest-homeassistant pins homeassistant exactly, so they move together",
+      "matchPackageNames": ["homeassistant", "pytest-homeassistant"],
+      "groupName": "homeassistant"
     }
   ]
 }
