@@ -23,7 +23,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "homeassistant==2026.12.2",
+    "homeassistant==2026.12.3",
     "homeassistant-stubs>=2025.12.2",
     "ruff==0.17.8",
     "ty==1.5.0",
