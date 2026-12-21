@@ -41,6 +41,14 @@ Documentation = "https://m7kni.io/autopi-ha"
 Repository = "https://github.com/rknightion/autopi-ha"
 "Bug Tracker" = "https://github.com/rknightion/autopi-ha/issues"
 
+[tool.uv]
+# habluetooth 10 replaced habluetooth.util.recover_adapter with recover_adapter_with_result
+# (Bluetooth-Devices/habluetooth#644). The pytest-homeassistant 2026.12.3 fixtures still patch
+# the old name, so every Home Assistant test errors during setup. This affects development only.
+# Remove in the Home Assistant bump that includes home-assistant/core#199287: its fixtures
+# patch the new name, so that bump fails while this constraint is still here.
+constraint-dependencies = ["habluetooth<10"]
+
 [tool.ty.src]
 exclude = [".github/privacy/sweep"]
 
