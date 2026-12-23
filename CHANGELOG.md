@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.2](https://github.com/rknightion/autopi-ha/compare/v0.11.1...v0.11.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* cover no vehicles once the last selected one is removed and keep ids out of logs ([#731](https://github.com/rknightion/autopi-ha/issues/731)) ([78d76de](https://github.com/rknightion/autopi-ha/commit/78d76de473bb1cde8c2ddf4ca31c11705a0545eb))
+* keep all-vehicles entries whole, restore auto-zero state and keep ids out of client logs ([#726](https://github.com/rknightion/autopi-ha/issues/726)) ([6de0504](https://github.com/rknightion/autopi-ha/commit/6de050494206dc2b395d1062aa87cf1825a68908))
+
+
+### Documentation
+
+* refresh documentation for changes since b33a77e589dc ([#734](https://github.com/rknightion/autopi-ha/issues/734)) ([202b91f](https://github.com/rknightion/autopi-ha/commit/202b91f086d1c7ee4e3bb29297ae02478a81c436))
+* refresh documentation for changes since v0.11.1 ([#730](https://github.com/rknightion/autopi-ha/issues/730)) ([b33a77e](https://github.com/rknightion/autopi-ha/commit/b33a77e589dcbc816b7cedc07ca8dc8c13d9adc5))
+
 ## [0.11.1](https://github.com/rknightion/autopi-ha/compare/v0.11.0...v0.11.1) (2026-12-23)
 
 
