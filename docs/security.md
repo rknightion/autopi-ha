@@ -53,8 +53,11 @@ intent.
 
 At the default log level, the log already contains the Base URL and vehicle names and IDs in the
 startup summary. If the connection test during setup fails, it also contains the response body.
-Other messages from the integration at this level leave vehicle and device IDs out. They name a
-vehicle by its AutoPi name, or its licence plate when it has no name.
+The startup summary reports `selected_vehicles=all` for an entry covering every vehicle and
+`selected_vehicles=none` when its selected list has become empty. Many other warnings and errors
+name a vehicle by its AutoPi name, its licence plate when it has no name, or `without a name` when
+it has neither. Error messages and tracebacks can also contain sensitive data, so review logs before
+sharing them.
 
 Debug logging is opt-in (see [Troubleshooting](troubleshooting.md#reading-the-logs)) and verbose.
 It contains:
@@ -69,8 +72,9 @@ It contains:
   sensors, that means **actual GPS coordinates and other vehicle telemetry appear in the log** at
   debug level while it's enabled.
 
-The API token is not logged, but sensor values, including location, are. Treat debug logs as containing vehicle location data: don't leave debug logging on
-permanently, and redact vehicle IDs/coordinates before pasting logs into a public GitHub issue.
+The API token is not deliberately logged, but sensor values, including location, are. Treat debug
+logs as containing vehicle location data: do not leave debug logging on permanently, and redact
+vehicle IDs and coordinates before pasting logs into a public GitHub issue.
 
 ## Events in Home Assistant
 

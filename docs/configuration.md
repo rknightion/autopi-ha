@@ -77,9 +77,9 @@ If that was the last selected vehicle, the entry then monitors no vehicles. It d
 to every vehicle. To add one again, confirm its discovery (with **Auto-discover New Vehicles** on,
 after a restart or reload if it was offered before), or delete the integration and set it up again.
 
-Releases before this behaviour widened the entry to every vehicle instead. An entry that was
-already widened that way still covers every vehicle. To narrow it, delete the integration and set
-it up again.
+On upgrade, existing selections are preserved automatically. An entry that was already widened to
+every vehicle by an earlier release still covers every vehicle. To narrow it, delete the integration
+and set it up again.
 
 ## Reauthentication
 
