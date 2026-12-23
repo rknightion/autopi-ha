@@ -42,7 +42,8 @@
       "already_configured": "AutoPi is already configured",
       "no_vehicles": "No vehicles found in your AutoPi account",
       "reauth_successful": "API key updated successfully",
-      "api_key_updated": "API key updated successfully"
+      "api_key_updated": "API key updated successfully",
+      "vehicle_added": "Vehicle added successfully"
     }
   },
   "options": {
