@@ -100,7 +100,8 @@ Auto-zeroing sensor Engine RPM (OBD) for vehicle 123
 ```text
 Sensor Engine RPM (OBD) for vehicle 123 has value 850 (last_seen: 2025-01-15T10:20:00+00:00)
 [AUTO-ZERO EVAL] Engine RPM (OBD) on vehicle 123: last_seen 2.1 min ago (threshold 15 min), currently zeroed: True
-[AUTO-ZERO ACTION] UN-ZEROING Engine RPM (OBD) for vehicle 123 - fresh data received (2.1 minutes old)```
+[AUTO-ZERO ACTION] UN-ZEROING Engine RPM (OBD) for vehicle 123 - fresh data received (2.1 minutes old)
+```
 
 ## Troubleshooting with Logs
 
