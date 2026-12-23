@@ -74,10 +74,14 @@ def _format_vehicle_summary(vehicles: list[AutoPiVehicle], limit: int = 10) -> s
     return summary
 
 
-def _format_selected_vehicle_summary(selected_vehicle_ids: list[str], limit: int = 10) -> str:
+def _format_selected_vehicle_summary(
+    selected_vehicle_ids: list[str] | None, limit: int = 10
+) -> str:
     """Format selected vehicle IDs for concise logging."""
-    if not selected_vehicle_ids:
+    if selected_vehicle_ids is None:
         return "all"
+    if not selected_vehicle_ids:
+        return "none"
 
     normalized_ids = [str(vehicle_id) for vehicle_id in selected_vehicle_ids]
     summary = ", ".join(normalized_ids[:limit])
@@ -140,7 +144,7 @@ def _log_startup_summary(
     auto_zero_enabled = options.get(CONF_AUTO_ZERO_ENABLED, False)
     base_url = data.get(CONF_BASE_URL, DEFAULT_BASE_URL)
     scan_interval = data.get(CONF_SCAN_INTERVAL)
-    selected_summary = _format_selected_vehicle_summary(list(data.get(CONF_SELECTED_VEHICLES, [])))
+    selected_summary = _format_selected_vehicle_summary(data.get(CONF_SELECTED_VEHICLES))
     platforms = ", ".join(platform.value for platform in PLATFORMS)
 
     scan_interval_info = f"{scan_interval} min" if scan_interval is not None else "default"
@@ -178,6 +182,24 @@ def _log_startup_summary(
             "AutoPi optional endpoints unavailable (disabled): %s",
             unsupported_summary,
         )
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate an entry written by an earlier release.
+
+    Before 1.2 an empty vehicle selection meant every vehicle. That is now a
+    missing selection, and an empty one means none.
+    """
+    if entry.version > 1:
+        return False
+
+    if entry.minor_version < 2:
+        data = {**entry.data}
+        if not data.get(CONF_SELECTED_VEHICLES):
+            data.pop(CONF_SELECTED_VEHICLES, None)
+        hass.config_entries.async_update_entry(entry, data=data, minor_version=2)
+
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

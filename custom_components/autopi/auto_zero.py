@@ -354,9 +354,8 @@ class AutoZeroManager:
 
         except Exception as e:
             _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
-                "Error evaluating auto-zero for %s on vehicle %s: %s",
+                "Error evaluating auto-zero for %s: %s",
                 metric_id,
-                vehicle_id,
                 str(e),
                 exc_info=True,
             )

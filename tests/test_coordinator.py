@@ -612,12 +612,12 @@ class TestAutoPiPositionCoordinator:
 async def test_all_vehicles_entry_offers_only_vehicles_without_entities(
     hass, mock_client, mock_vehicle
 ):
-    """An empty selection covers the account, so nothing already loaded is new.
+    """No selection covers the account (issue #727), so nothing already loaded is new.
 
     A vehicle that appears after the first fetch has no entities yet, so it is
     still offered: confirming it reloads the entry.
     """
-    entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key", "selected_vehicles": []})
+    entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
     entry.add_to_hass(hass)
     later = replace(mock_vehicle, id=789, name="Later Vehicle")
     mock_client.get_vehicles.return_value = [mock_vehicle]
