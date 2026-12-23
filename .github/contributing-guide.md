@@ -1,8 +1,3 @@
----
-title: Contributing
-description: Contribute to the AutoPi Home Assistant integration by reporting issues, developing changes, testing, and updating documentation.
----
-
 # Contributing
 
 Thank you for your interest in contributing to the AutoPi Home Assistant integration! This guide will help you get started with contributing to the project.
@@ -288,7 +283,7 @@ just fmt
 # Run Ruff and Bandit checks
 just lint
 
-# Type check with MyPy
+# Type check with ty
 just typecheck
 
 # Run the full local gate

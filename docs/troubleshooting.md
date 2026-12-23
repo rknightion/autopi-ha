@@ -1,6 +1,8 @@
 ---
 title: Troubleshooting
 description: Diagnosing config flow failures, auth errors, missing entities, stale data, and Auto-Zero problems in the AutoPi integration
+kind: guide
+reader: operator
 ---
 
 # Troubleshooting

@@ -1,6 +1,8 @@
 ---
 title: When to Use This
 description: When the AutoPi Home Assistant integration is the right tool, when the AutoPi dashboard or a generic integration serves you better
+kind: explanation
+reader: user
 ---
 
 # When to Use This

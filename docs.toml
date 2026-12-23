@@ -30,12 +30,8 @@ Features = [
     { "Vehicle Data" = "vehicle-data.md" },
     { "Entity Naming" = "naming-conventions.md" },
     { "API Optimization" = "api-optimization.md" },
-]
-
-[[site.nav]]
-Development = [
-    "development.md",
-    { Contributing = "contributing.md" },
+    { "Auto-Zero Metrics" = "auto-zero-metrics.md" },
+    { "Auto-Zero Debug Logging" = "debug-auto-zero.md" },
 ]
 
 [[site.nav]]

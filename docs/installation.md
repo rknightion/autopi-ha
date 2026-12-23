@@ -1,6 +1,8 @@
 ---
 title: Installation
 description: Detailed installation instructions for the AutoPi Home Assistant integration
+kind: guide
+reader: operator
 ---
 
 # Installation

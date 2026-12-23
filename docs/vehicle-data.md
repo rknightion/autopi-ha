@@ -1,6 +1,8 @@
 ---
 title: Vehicle Data
 description: Understanding vehicle data, attributes, and sensor readings from AutoPi devices
+kind: explanation
+reader: user
 ---
 
 # Vehicle Data

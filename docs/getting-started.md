@@ -1,6 +1,8 @@
 ---
 title: Getting Started
 description: Install the AutoPi Home Assistant integration, configure API credentials, add a vehicle, and verify its entities.
+kind: guide
+reader: operator
 ---
 
 # Getting Started

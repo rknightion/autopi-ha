@@ -1,6 +1,8 @@
 ---
 title: Entity Naming
 description: Understand and customize device and entity names created by the AutoPi integration while preserving Home Assistant conventions.
+kind: guide
+reader: user
 ---
 
 # Entity Naming

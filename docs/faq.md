@@ -1,6 +1,8 @@
 ---
 title: FAQ
 description: Frequently asked questions about the AutoPi Home Assistant integration
+kind: reference
+reader: user
 ---
 
 # Frequently Asked Questions
@@ -240,7 +242,7 @@ recorder:
 - **Code contributions**: Submit pull requests
 - **Documentation**: Help improve documentation
 
-See the [Contributing Guide](contributing.md) for details.
+See the [Contributing Guide](https://github.com/rknightion/autopi-ha/blob/main/CONTRIBUTING.md) for details.
 
 ### Q: How do I report a bug?
 

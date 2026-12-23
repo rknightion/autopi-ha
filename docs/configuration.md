@@ -1,6 +1,8 @@
 ---
 title: Configuration
 description: Complete configuration guide for the AutoPi Home Assistant integration
+kind: reference
+reader: operator
 ---
 
 # Configuration

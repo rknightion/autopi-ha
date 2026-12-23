@@ -1,8 +1,3 @@
----
-title: Development
-description: Development guide and architecture overview for the AutoPi Home Assistant integration
----
-
 # Development
 
 This guide provides information for developers who want to contribute to or understand the AutoPi Home Assistant integration.
@@ -191,7 +186,7 @@ def mock_autopi_api():
 The integration uses AutoPi's REST API:
 
 - **Base URL**: `https://api.autopi.io`
-- **Authentication**: Bearer token (APIToken format)
+- **Authentication**: `Authorization: APIToken <key>` header
 - **Rate Limits**: Varies by plan
 - **Data Format**: JSON
 
@@ -372,17 +367,10 @@ class ExampleClass:
 
 ### User Documentation
 
-Documentation is built with MkDocs:
+The m7kni.io hub builds the site from `docs/` and `docs.toml`. Generate the entity reference with:
 
 ```bash
-# Generate entity documentation
-uv run python scripts/generate_docs.py
-
-# Local development server
-mkdocs serve
-
-# Build documentation
-mkdocs build
+just docgen
 ```
 
 ## Release Process

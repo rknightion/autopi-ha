@@ -130,7 +130,7 @@ Ready to get started? Choose your installation method:
 
     Contribute to the project or build custom features
 
-    [:octicons-arrow-right-24: Development](development.md)
+    [:octicons-arrow-right-24: Development](https://github.com/rknightion/autopi-ha/blob/main/.github/development.md)
 
 </div>
 

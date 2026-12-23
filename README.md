@@ -156,7 +156,7 @@ For common authentication, missing-data, and polling issues, see [Troubleshootin
 
 ## Development
 
-Development uses Python `3.14.2` or newer, `uv`, and `just`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Development guide](https://m7kni.io/autopi-ha/development/) for contributor guidelines.
+Development uses Python `3.14.2` or newer, `uv`, and `just`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Development guide](.github/development.md) for contributor guidelines.
 
 ```bash
 git clone https://github.com/rknightion/autopi-ha.git

@@ -746,7 +746,12 @@ def main():
         category = categorize_data_field_sensor(sensor)
         data_field_categories.setdefault(category, []).append(sensor)
 
-    docs_content = """# Entity Reference
+    docs_content = """---
+kind: reference
+reader: user
+---
+
+# Entity Reference
 
 This page provides a comprehensive reference of all entities provided by the AutoPi integration.
 
