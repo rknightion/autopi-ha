@@ -59,7 +59,8 @@ It contains:
 
 - Each API request's method, path and response status. The path has numeric IDs masked.
 - Request parameters, with `api_key`, `token` and vehicle and device IDs removed.
-- For a failed request, the status and the size of the response body, not the body itself.
+- For server errors and most client errors, the status and the size of the response body. The
+  client does not log the response body.
 - Messages from the rest of the integration, which do include vehicle IDs.
 - Auto-Zero specific logs (see [Auto-Zero Debug Logging](debug-auto-zero.md)) that include vehicle
   IDs and sensor values - for example an `Engine RPM for vehicle 123` line - and, for position
