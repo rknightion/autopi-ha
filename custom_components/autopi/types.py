@@ -142,6 +142,12 @@ class AutoPiVehicle:
         """Return unique ID for this vehicle."""
         return f"autopi_vehicle_{self.id}"
 
+    @property
+    def log_name(self) -> str:
+        """Name for log lines above debug, which must not carry the vehicle id."""
+        # A vehicle with no name or plate is named after its id.
+        return "without a name" if self.name == f"Vehicle {self.id}" else self.name
+
     @classmethod
     def from_api_data(cls, data: VehicleData) -> AutoPiVehicle:
         """Create AutoPiVehicle from API data.

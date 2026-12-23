@@ -145,7 +145,7 @@ async def async_setup_entry(
                         except AttributeError, ValueError, TypeError:
                             _LOGGER.exception(
                                 "Failed to create position sensors for vehicle %s",
-                                vehicle.name,
+                                vehicle.log_name,
                             )
 
                         # Create other data field sensors
@@ -162,7 +162,7 @@ async def async_setup_entry(
                         except AttributeError, ValueError, TypeError:
                             _LOGGER.exception(
                                 "Failed to create data field sensors for vehicle %s",
-                                vehicle.name,
+                                vehicle.log_name,
                             )
                     else:
                         _LOGGER.debug(
@@ -221,7 +221,7 @@ async def async_setup_entry(
             except AttributeError, ValueError, TypeError:
                 _LOGGER.exception(
                     "Failed to create sensors for vehicle %s",
-                    vehicle.name,
+                    vehicle.log_name,
                 )
 
             # Add trip sensors if trip coordinator is available
@@ -253,7 +253,7 @@ async def async_setup_entry(
             except AttributeError, ValueError, TypeError:
                 _LOGGER.exception(
                     "Failed to create trip sensors for vehicle %s",
-                    vehicle.name,
+                    vehicle.log_name,
                 )
 
     _LOGGER.debug("Adding %d AutoPi sensor entities", len(entities))

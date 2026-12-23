@@ -109,9 +109,8 @@ class AutoPiVehicleEvent(AutoPiVehicleEntity, EventEntity):
                     event_type = event_data.get("event_type", "unknown")
                     if event_type not in self._attr_event_types:
                         _LOGGER.warning(
-                            "Unknown event type '%s' from device %s, mapping to 'unknown'",
+                            "Unknown event type '%s', mapping to 'unknown'",
                             event_type,
-                            device_id,
                         )
                         event_type = "unknown"
 
@@ -144,8 +143,7 @@ class AutoPiVehicleEvent(AutoPiVehicleEntity, EventEntity):
 
             except Exception as e:
                 _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
-                    "Error handling event for vehicle %s: %s",
-                    self._vehicle_id,
+                    "Error handling event: %s",
                     str(e),
                     exc_info=True,
                 )

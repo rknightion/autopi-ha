@@ -19,10 +19,13 @@ This page lists the setup fields and options of the AutoPi integration and what 
 
 The token is tested when you submit it. It is sent as `Authorization: APIToken <key>`.
 
-If you select no vehicles, every vehicle on the account is monitored, including vehicles added
+If you select no vehicles during setup, every vehicle on the account is monitored, including vehicles added
 later. A vehicle added later gets its device when the integration next loads. With
 **Auto-discover New Vehicles** on, it is also offered as a discovery, and confirming it reloads the
 integration. The entry still covers every vehicle.
+
+An entry created with a selection never grows to cover the whole account on its own. See
+[Vehicles removed from AutoPi](#vehicles-removed-from-autopi).
 
 ## Options
 
@@ -62,13 +65,21 @@ engine speed is zero. Otherwise the latest movement event decides, and then the 
 ### Auto-discover New Vehicles
 
 A vehicle on your account that is not monitored appears as a discovery on the integrations page.
-Confirm it to add it. If you selected no vehicles, only a vehicle that appears after the integration
+Confirm it to add it. If you selected no vehicles during setup, only a vehicle that appears after the integration
 loaded is offered.
 
 ## Vehicles removed from AutoPi
 
 If a selected vehicle is no longer returned by the API, the integration removes its device and
 entities and drops it from the selection.
+
+If that was the last selected vehicle, the entry then monitors no vehicles. It does not fall back
+to every vehicle. To add one again, confirm its discovery (with **Auto-discover New Vehicles** on,
+after a restart or reload if it was offered before), or delete the integration and set it up again.
+
+Releases before this behaviour widened the entry to every vehicle instead. An entry that was
+already widened that way still covers every vehicle. To narrow it, delete the integration and set
+it up again.
 
 ## Reauthentication
 

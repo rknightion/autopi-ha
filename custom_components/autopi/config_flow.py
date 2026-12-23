@@ -65,7 +65,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for AutoPi."""
 
     VERSION = 1
-    MINOR_VERSION = 0
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -138,15 +138,17 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 len(selected_vehicles),
             )
 
-            return self.async_create_entry(
-                title=DEFAULT_NAME,
-                data={
-                    CONF_API_KEY: self._api_key,
-                    CONF_BASE_URL: self._base_url,
-                    CONF_SELECTED_VEHICLES: selected_vehicles,
-                    CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL_MINUTES,
-                },
-            )
+            data = {
+                CONF_API_KEY: self._api_key,
+                CONF_BASE_URL: self._base_url,
+                CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL_MINUTES,
+            }
+            # No key means every vehicle. An empty list, which only the removal
+            # of selected vehicles can leave behind, means none.
+            if selected_vehicles:
+                data[CONF_SELECTED_VEHICLES] = selected_vehicles
+
+            return self.async_create_entry(title=DEFAULT_NAME, data=data)
 
         # Prepare vehicle options
         vehicle_options = {
@@ -295,14 +297,14 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     break
 
             if existing_entry:
-                selected_vehicles = list(existing_entry.data.get(CONF_SELECTED_VEHICLES, []))
+                selected_vehicles = existing_entry.data.get(CONF_SELECTED_VEHICLES)
 
-                # An empty selection covers every vehicle. Adding an id would narrow
-                # the entry to that one, so only reload it to create the entities.
-                if not selected_vehicles:
+                # With no selection the entry covers every vehicle. Adding an id would
+                # narrow it to that one, so only reload it to create the entities.
+                if selected_vehicles is None:
                     await self.hass.config_entries.async_reload(existing_entry.entry_id)
                 elif vehicle_id not in selected_vehicles:
-                    selected_vehicles.append(vehicle_id)
+                    selected_vehicles = [*selected_vehicles, vehicle_id]
 
                     # Update config entry
                     self.hass.config_entries.async_update_entry(

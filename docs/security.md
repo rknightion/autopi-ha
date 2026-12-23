@@ -53,6 +53,8 @@ intent.
 
 At the default log level, the log already contains the Base URL and vehicle names and IDs in the
 startup summary. If the connection test during setup fails, it also contains the response body.
+Other messages from the integration at this level leave vehicle and device IDs out. They name a
+vehicle by its AutoPi name, or its licence plate when it has no name.
 
 Debug logging is opt-in (see [Troubleshooting](troubleshooting.md#reading-the-logs)) and verbose.
 It contains:

@@ -172,9 +172,8 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
 
         except Exception as e:
             _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
-                "Error getting value for sensor %s on vehicle %s: %s",
+                "Error getting value for sensor %s: %s",
                 self._attr_name,
-                self._vehicle_id,
                 str(e),
                 exc_info=True,
             )
@@ -331,9 +330,8 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
                             self._restored_value = last_state.state
                     except ValueError, TypeError:
                         _LOGGER.warning(
-                            "Failed to restore value for %s on vehicle %s",
+                            "Failed to restore value for %s",
                             self._attr_name,
-                            self._vehicle_id,
                         )
 
     @property
@@ -357,9 +355,8 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
 
         except Exception as e:
             _LOGGER.error(  # noqa: G201 - Preserve the existing error message and traceback.
-                "Error getting value for sensor %s on vehicle %s: %s",
+                "Error getting value for sensor %s: %s",
                 self._attr_name,
-                self._vehicle_id,
                 str(e),
                 exc_info=True,
             )

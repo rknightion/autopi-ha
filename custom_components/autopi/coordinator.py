@@ -98,7 +98,9 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """
         self.config_entry = config_entry
         self._client: AutoPiClient | None = None
-        self._selected_vehicles = set(config_entry.data.get(CONF_SELECTED_VEHICLES, []))
+        # None covers every vehicle on the account; an empty set covers none.
+        selected = config_entry.data.get(CONF_SELECTED_VEHICLES)
+        self._selected_vehicles: set[str] | None = None if selected is None else set(selected)
 
         # Performance tracking
         self._update_count = 0
@@ -157,7 +159,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Discovery tracking
         self._all_vehicles: list[AutoPiVehicle] = []
         # Initialize discovered vehicles with already selected vehicles
-        self._discovered_vehicles: set[str] = set(self._selected_vehicles)
+        self._discovered_vehicles: set[str] = set(self._selected_vehicles or ())
         self._first_fetch_seen = False
 
         # Get configured interval from options or use default
@@ -237,7 +239,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             await self._check_for_removed_vehicles(vehicles)
 
             # Filter to selected vehicles if specified
-            if self._selected_vehicles:
+            if self._selected_vehicles is not None:
                 filtered_vehicles = [v for v in vehicles if str(v.id) in self._selected_vehicles]
                 _LOGGER.debug(
                     "Filtered to %d selected vehicles (from %d total)",
@@ -358,8 +360,8 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     ) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
-                            "Failed to fetch events for device %s: %s",
-                            device_id,
+                            "Failed to fetch events for vehicle %s: %s",
+                            vehicle.log_name,
                             err,
                         )
                         # Continue even if events fail for one device
@@ -444,14 +446,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         else:
                             _LOGGER.warning(
                                 "Failed to fetch alerts for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                     except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch alerts for vehicle %s: %s",
-                            vehicle.name,
+                            vehicle.log_name,
                             err,
                         )
 
@@ -486,14 +488,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         else:
                             _LOGGER.warning(
                                 "Failed to fetch charging sessions for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                     except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch charging sessions for vehicle %s: %s",
-                            vehicle.name,
+                            vehicle.log_name,
                             err,
                         )
 
@@ -514,14 +516,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         else:
                             _LOGGER.warning(
                                 "Failed to fetch diagnostics for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                     except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch diagnostics for vehicle %s: %s",
-                            vehicle.name,
+                            vehicle.log_name,
                             err,
                         )
 
@@ -540,14 +542,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         else:
                             _LOGGER.warning(
                                 "Failed to fetch DTCs for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                     except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch DTCs for vehicle %s: %s",
-                            vehicle.name,
+                            vehicle.log_name,
                             err,
                         )
 
@@ -569,14 +571,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         else:
                             _LOGGER.warning(
                                 "Failed to fetch geofence summary for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                     except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch geofence summary for vehicle %s: %s",
-                            vehicle.name,
+                            vehicle.log_name,
                             err,
                         )
 
@@ -602,14 +604,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         else:
                             _LOGGER.warning(
                                 "Failed to fetch simplified events for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                     except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch simplified events for vehicle %s: %s",
-                            vehicle.name,
+                            vehicle.log_name,
                             err,
                         )
 
@@ -643,14 +645,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                                 break
                             _LOGGER.warning(
                                 "Failed to fetch event histogram for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                         except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                             self._failed_api_calls += 1
                             _LOGGER.warning(
                                 "Failed to fetch event histogram for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
 
@@ -708,7 +710,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._selected_vehicles = set(selected_vehicles)
 
         # Remove deselected vehicles from discovered set so they can be re-discovered
-        deselected = old_selected - self._selected_vehicles
+        deselected = (old_selected or set()) - self._selected_vehicles
         if deselected:
             self._discovered_vehicles -= deselected
             _LOGGER.debug(
@@ -1157,12 +1159,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Args:
             vehicles: List of all vehicles from the API
         """
-        # An empty selection covers every vehicle. Those present at the first fetch
-        # get entities when the platforms load, so they are not new. One that appears
-        # later has none until the entry reloads, so it is still offered.
+        # With no selection the entry covers every vehicle. Those present at the first
+        # fetch get entities when the platforms load, so they are not new. One that
+        # appears later has none until the entry reloads, so it is still offered.
         if not self._first_fetch_seen:
             self._first_fetch_seen = True
-            if not self._selected_vehicles:
+            if self._selected_vehicles is None:
                 self._discovered_vehicles.update(str(v.id) for v in vehicles)
 
         # Check if discovery is enabled
@@ -1171,7 +1173,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return
 
         # Get current selected vehicle IDs
-        current_selected = self._selected_vehicles
+        current_selected = self._selected_vehicles or set()
 
         # Get all known vehicle IDs (selected + previously discovered)
         known_vehicles = current_selected | self._discovered_vehicles
@@ -1231,17 +1233,21 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Args:
             vehicles: List of all vehicles from the API
         """
+        # An entry that covers every vehicle has no selection to prune.
+        selected = self._selected_vehicles
+        if selected is None:
+            return
+
         # Get all vehicle IDs from API
         current_api_vehicle_ids = {str(v.id) for v in vehicles}
 
         # Find vehicles that are selected but no longer exist in API
-        removed_vehicle_ids = self._selected_vehicles - current_api_vehicle_ids
+        removed_vehicle_ids = selected - current_api_vehicle_ids
 
         if removed_vehicle_ids:
             _LOGGER.warning(
-                "Found %d vehicles that no longer exist in API: %s",
+                "Found %d vehicles that no longer exist in API",
                 len(removed_vehicle_ids),
-                removed_vehicle_ids,
             )
 
             # Get device registry
@@ -1284,7 +1290,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     device_registry.async_remove_device(device_entry.id)
 
             # Update selected vehicles to remove the deleted ones
-            self._selected_vehicles -= removed_vehicle_ids
+            selected -= removed_vehicle_ids
 
             # Also remove from discovered vehicles
             self._discovered_vehicles -= removed_vehicle_ids
@@ -1292,7 +1298,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # Update config entry with new selected vehicles
             updated_data = {
                 **self.config_entry.data,
-                CONF_SELECTED_VEHICLES: list(self._selected_vehicles),
+                CONF_SELECTED_VEHICLES: list(selected),
             }
             self.hass.config_entries.async_update_entry(self.config_entry, data=updated_data)
 
@@ -1529,8 +1535,8 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                         ) as err:
                             self._failed_api_calls += 1
                             _LOGGER.warning(
-                                "Failed to fetch data fields for device %s: %s",
-                                device_id,
+                                "Failed to fetch data fields for vehicle %s: %s",
+                                vehicle.log_name,
                                 err,
                             )
                             continue
@@ -1566,15 +1572,15 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                                 )
                                 break
                             _LOGGER.warning(
-                                "Failed to fetch recent stats for device %s: %s",
-                                device_id,
+                                "Failed to fetch recent stats for vehicle %s: %s",
+                                vehicle.log_name,
                                 err,
                             )
                         except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                             self._failed_api_calls += 1
                             _LOGGER.warning(
-                                "Failed to fetch recent stats for device %s: %s",
-                                device_id,
+                                "Failed to fetch recent stats for vehicle %s: %s",
+                                vehicle.log_name,
                                 err,
                             )
 
@@ -1839,14 +1845,14 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
                         else:
                             _LOGGER.warning(
                                 "Failed to fetch trips for vehicle %s: %s",
-                                vehicle.name,
+                                vehicle.log_name,
                                 err,
                             )
                     except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch trips for vehicle %s: %s",
-                            vehicle.name,
+                            vehicle.log_name,
                             err,
                         )
 

@@ -240,7 +240,8 @@ class TestConfigFlowVehicleSelection:
         result = await flow.async_step_select_vehicles({CONF_SELECTED_VEHICLES: []})
 
         assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
-        assert result["data"][CONF_SELECTED_VEHICLES] == []
+        # No key is how an entry stores "every vehicle" (issue #727).
+        assert CONF_SELECTED_VEHICLES not in result["data"]
 
 
 class TestConfigFlowReauth:
@@ -466,9 +467,7 @@ class TestConfigFlowDiscovery:
 
 async def test_discovery_confirm_keeps_an_all_vehicles_entry(hass: HomeAssistant):
     """Confirming a discovery must not narrow an entry that covers every vehicle."""
-    entry = MockConfigEntry(
-        domain=DOMAIN, data={CONF_API_KEY: "test_api_key", CONF_SELECTED_VEHICLES: []}
-    )
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_API_KEY: "test_api_key"})
     entry.add_to_hass(hass)
     flow = AutoPiConfigFlow()
     flow.hass = hass
@@ -486,5 +485,5 @@ async def test_discovery_confirm_keeps_an_all_vehicles_entry(hass: HomeAssistant
         result = await flow.async_step_discovery_confirm({})
 
     assert result["reason"] == "vehicle_added"
-    assert entry.data[CONF_SELECTED_VEHICLES] == []
+    assert CONF_SELECTED_VEHICLES not in entry.data
     reload.assert_awaited_once_with(entry.entry_id)
