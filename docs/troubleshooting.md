@@ -174,7 +174,7 @@ logger:
     custom_components.autopi.client: debug
 ```
 
-The client logs each request and its response status, including the full URL, and removes
-`api_key` and `token` from logged request parameters. Sensor values are not removed, so debug logs
-contain vehicle data, including GPS coordinates. See
+The API client logs each request's path and response status, and leaves the token and vehicle and
+device IDs out. Other parts of the integration still log vehicle IDs and sensor values, so debug
+logs contain vehicle data, including GPS coordinates. See
 [Security](security.md#logging) before sharing debug logs publicly.

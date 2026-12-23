@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any, Final, cast
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
@@ -58,6 +59,9 @@ from .types import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# Query parameters that must not reach the log
+_UNLOGGED_PARAMS = frozenset({"api_key", "token", "device_id", "vehicle_id", "vehicle"})
 
 DEFAULT_TIMEOUT: Final = 30
 MAX_RETRIES: Final = 3
@@ -144,7 +148,7 @@ class AutoPiClient:
             AutoPiConnectionError: If connection fails
             AutoPiAPIError: If API returns an error
         """
-        _LOGGER.debug("Fetching data fields for device %s, vehicle %d", device_id, vehicle_id)
+        _LOGGER.debug("Fetching data fields")
 
         try:
             response = await self._request(
@@ -178,9 +182,8 @@ class AutoPiClient:
                     continue
 
             _LOGGER.debug(
-                "Successfully fetched %d data fields for device %s",
+                "Successfully fetched %d data fields",
                 len(fields),
-                device_id,
             )
             return fields
 
@@ -206,7 +209,7 @@ class AutoPiClient:
             AutoPiConnectionError: If connection fails
             AutoPiAPIError: If API returns an error
         """
-        _LOGGER.debug("Fetching trips for vehicle %d with page_size %d", vehicle_id, page_size)
+        _LOGGER.debug("Fetching trips with page_size %d", page_size)
 
         try:
             params: dict[str, Any] = {
@@ -229,10 +232,9 @@ class AutoPiClient:
             results = trips_response.get("results", [])
 
             _LOGGER.debug(
-                "Successfully fetched %d of %d trips for vehicle %d",
+                "Successfully fetched %d of %d trips",
                 len(results),
                 count,
-                vehicle_id,
             )
 
             # Convert API data to AutoPiTrip objects
@@ -242,7 +244,7 @@ class AutoPiClient:
                     trip = AutoPiTrip.from_api_data(trip_data)
                     trips.append(trip)
                 except (KeyError, ValueError, TypeError) as err:
-                    _LOGGER.warning("Failed to parse trip data: %s. Trip data: %s", err, trip_data)
+                    _LOGGER.warning("Failed to parse trip data: %s", err)
                     continue
 
             return count, trips
@@ -309,7 +311,7 @@ class AutoPiClient:
             AutoPiConnectionError: If connection fails
             AutoPiAPIError: If API returns an error
         """
-        _LOGGER.debug("Fetching events for device %s", device_id)
+        _LOGGER.debug("Fetching events")
 
         try:
             response = await self._request(
@@ -326,9 +328,8 @@ class AutoPiClient:
             results = events_response.get("results", [])
 
             _LOGGER.debug(
-                "Successfully fetched %d events for device %s",
+                "Successfully fetched %d events",
                 len(results),
-                device_id,
             )
 
             # Convert API data to AutoPiEvent objects
@@ -344,7 +345,7 @@ class AutoPiClient:
             return events
 
         except Exception:
-            _LOGGER.exception("Failed to fetch events for device %s", device_id)
+            _LOGGER.exception("Failed to fetch events")
             raise
 
     async def get_recent_stats(
@@ -355,7 +356,7 @@ class AutoPiClient:
         kind: str | None = None,
     ) -> list[RecentStatEvent]:
         """Get recent stats for a specific device."""
-        _LOGGER.debug("Fetching recent stats for device %s", device_id)
+        _LOGGER.debug("Fetching recent stats")
 
         try:
             params: dict[str, Any] = {
@@ -389,7 +390,7 @@ class AutoPiClient:
             return events
 
         except Exception:
-            _LOGGER.exception("Failed to fetch recent stats for device %s", device_id)
+            _LOGGER.exception("Failed to fetch recent stats")
             raise
 
     async def get_most_recent_positions(self) -> list[DeviceMostRecentPosition]:
@@ -431,7 +432,7 @@ class AutoPiClient:
         to_utc: str,
     ) -> list[ChargingSession]:
         """Get charging sessions for a vehicle."""
-        _LOGGER.debug("Fetching charging sessions for vehicle %d", vehicle_id)
+        _LOGGER.debug("Fetching charging sessions")
 
         try:
             params: dict[str, Any] = {
@@ -461,7 +462,7 @@ class AutoPiClient:
             return sessions
 
         except Exception:
-            _LOGGER.exception("Failed to fetch charging sessions for vehicle %d", vehicle_id)
+            _LOGGER.exception("Failed to fetch charging sessions")
             raise
 
     async def get_fleet_alerts_summary(self) -> FleetAlertSummary:
@@ -477,7 +478,7 @@ class AutoPiClient:
 
     async def get_vehicle_alerts(self, vehicle_id: int, page_size: int = 5) -> dict[str, Any]:
         """Get alerts for a specific vehicle."""
-        _LOGGER.debug("Fetching alerts for vehicle %d", vehicle_id)
+        _LOGGER.debug("Fetching vehicle alerts")
         response = await self._request(
             "GET",
             FLEET_ALERTS_ENDPOINT,
@@ -490,7 +491,7 @@ class AutoPiClient:
 
     async def get_diagnostics(self, device_id: str, page_hits: int = 5) -> dict[str, Any]:
         """Get diagnostic events for a device."""
-        _LOGGER.debug("Fetching diagnostics for device %s", device_id)
+        _LOGGER.debug("Fetching diagnostics")
         response = await self._request(
             "GET",
             DIAGNOSTICS_ENDPOINT,
@@ -503,7 +504,7 @@ class AutoPiClient:
 
     async def get_obd_dtcs(self, vehicle_id: int) -> list[DtcEntry]:
         """Get OBD DTC entries for a vehicle."""
-        _LOGGER.debug("Fetching OBD DTCs for vehicle %d", vehicle_id)
+        _LOGGER.debug("Fetching OBD DTCs")
         response = await self._request(
             "GET",
             OBD_DTCS_ENDPOINT,
@@ -525,7 +526,7 @@ class AutoPiClient:
 
     async def get_geofence_summary(self, vehicle_id: int) -> dict[str, Any]:
         """Get geofence summary for a vehicle."""
-        _LOGGER.debug("Fetching geofence summary for vehicle %d", vehicle_id)
+        _LOGGER.debug("Fetching geofence summary")
         endpoint = GEOFENCE_SUMMARY_ENDPOINT_TEMPLATE.format(vehicle_id=vehicle_id)
         response = await self._request("GET", endpoint)
         if not isinstance(response, dict):
@@ -582,7 +583,7 @@ class AutoPiClient:
         event_type: str | None = None,
     ) -> list[dict[str, Any]]:
         """Get event histogram buckets."""
-        _LOGGER.debug("Fetching events histogram for device %s (tag: %s)", device_id, filter_tag)
+        _LOGGER.debug("Fetching events histogram (tag: %s)", filter_tag)
         params: dict[str, Any] = {
             "device_id": device_id,
             "start_utc": start_utc,
@@ -612,7 +613,7 @@ class AutoPiClient:
         ordering: str = "-ts",
     ) -> list[SimplifiedEvent]:
         """Get simplified events for a vehicle."""
-        _LOGGER.debug("Fetching simplified events for vehicle %d", vehicle_id)
+        _LOGGER.debug("Fetching simplified events")
         response = await self._request(
             "GET",
             SIMPLIFIED_EVENTS_ENDPOINT,
@@ -678,8 +679,7 @@ class AutoPiClient:
     ) -> TripsResponse:
         """Get a page of trips using limit/offset pagination."""
         _LOGGER.debug(
-            "Fetching trips page for vehicle %d (limit=%d, offset=%d)",
-            vehicle_id,
+            "Fetching trips page (limit=%d, offset=%d)",
             limit,
             offset,
         )
@@ -724,18 +724,20 @@ class AutoPiClient:
             AutoPiAPIError: If API returns an error
         """
         url = f"{self._base_url}{endpoint}"
+        # Messages name the path with numeric ids masked, never the URL or query
+        safe_endpoint = re.sub(r"/\d+(?=/)", "/<id>", endpoint)
 
         _LOGGER.debug(
             "Making %s request to %s (retry %d/%d)",
             method,
-            endpoint,  # Log endpoint without base URL to avoid exposing full URLs
+            safe_endpoint,
             retry_count,
             MAX_RETRIES,
         )
 
         if params:
-            # Log params but filter out any sensitive data
-            safe_params = {k: v for k, v in params.items() if k not in ["api_key", "token"]}
+            # Log params but filter out secrets and vehicle and device ids
+            safe_params = {k: v for k, v in params.items() if k not in _UNLOGGED_PARAMS}
             _LOGGER.debug("Request params: %s", safe_params)
 
         try:
@@ -753,7 +755,7 @@ class AutoPiClient:
                     "Received response with status %d for %s %s",
                     response.status,
                     method,
-                    url,
+                    safe_endpoint,
                 )
 
                 if response.status == 401:
@@ -765,7 +767,9 @@ class AutoPiClient:
                     raise AutoPiRateLimitError("Rate limit exceeded", status_code=response.status)
 
                 if response.status >= 500:
-                    _LOGGER.error("Server error %d: %s", response.status, response_text)
+                    _LOGGER.error(
+                        "Server error %d (%d characters)", response.status, len(response_text)
+                    )
 
                     # Retry on server errors
                     if retry_count < MAX_RETRIES:
@@ -785,9 +789,11 @@ class AutoPiClient:
 
                 if response.status >= 400:
                     if response.status == 404:
-                        _LOGGER.debug("Resource not found (%s): %s", endpoint, response_text)
+                        _LOGGER.debug("Resource not found (%s)", safe_endpoint)
                     else:
-                        _LOGGER.error("Client error %d: %s", response.status, response_text)
+                        _LOGGER.error(
+                            "Client error %d (%d characters)", response.status, len(response_text)
+                        )
                     raise AutoPiAPIError(
                         f"Client error: {response.status}",
                         status_code=response.status,
@@ -800,36 +806,45 @@ class AutoPiClient:
 
                 try:
                     return await response.json()
-                except Exception as err:
-                    _LOGGER.exception("Failed to parse JSON response: %s", response_text)
+                except Exception as err:  # noqa: BLE001 - logged by type, the message holds the URL
+                    # aiohttp errors name the full URL, so only the type is logged
+                    _LOGGER.error(
+                        "Failed to parse JSON response (%s, %d characters)",
+                        type(err).__name__,
+                        len(response_text),
+                    )
                     raise AutoPiAPIError(
                         "Invalid JSON response from API",
                         data={"response": response_text},
-                    ) from err
+                    ) from None
 
         except AutoPiError:
             # Re-raise our custom exceptions without modification
             raise
 
-        except TimeoutError as err:
-            _LOGGER.exception("Request timeout for %s %s", method, url)
-            raise AutoPiTimeoutError(f"Request timeout for {method} {url}") from err
+        # The errors below can carry the URL and query, so only their type is named
+        # and the cause is dropped from any later traceback.
+        except TimeoutError:
+            _LOGGER.error("Request timeout for %s %s", method, safe_endpoint)
+            raise AutoPiTimeoutError(f"Request timeout for {method} {safe_endpoint}") from None
 
         except ClientError as err:
-            _LOGGER.exception("Connection error for %s %s", method, url)
+            reason = type(err).__name__
+            _LOGGER.error("Connection error for %s %s: %s", method, safe_endpoint, reason)
 
-            # Retry on connection errors
-            if retry_count < MAX_RETRIES:
-                _LOGGER.debug(
-                    "Retrying request after connection error (attempt %d/%d)",
-                    retry_count + 1,
-                    MAX_RETRIES,
-                )
-                await asyncio.sleep(RETRY_DELAY * (retry_count + 1))
-                return await self._request(method, endpoint, data, params, retry_count + 1)
+            if retry_count >= MAX_RETRIES:
+                raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {reason}") from None
 
-            raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {err}") from err
+        except Exception as err:  # noqa: BLE001 - logged by type, the message can hold the URL
+            reason = type(err).__name__
+            _LOGGER.error("Unexpected error during %s %s: %s", method, safe_endpoint, reason)
+            raise AutoPiAPIError(f"Unexpected error: {reason}") from None
 
-        except Exception as err:
-            _LOGGER.exception("Unexpected error during %s %s", method, url)
-            raise AutoPiAPIError(f"Unexpected error: {err}") from err
+        # Retry outside the handler, so a later error does not chain the one above
+        _LOGGER.debug(
+            "Retrying request after connection error (attempt %d/%d)",
+            retry_count + 1,
+            MAX_RETRIES,
+        )
+        await asyncio.sleep(RETRY_DELAY * (retry_count + 1))
+        return await self._request(method, endpoint, data, params, retry_count + 1)

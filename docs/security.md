@@ -51,14 +51,16 @@ intent.
 
 ## Logging
 
-At the default log level, the log already contains the Base URL, vehicle names and IDs in the
-startup summary, and the response body of a failed request.
+At the default log level, the log already contains the Base URL and vehicle names and IDs in the
+startup summary. If the connection test during setup fails, it also contains the response body.
 
 Debug logging is opt-in (see [Troubleshooting](troubleshooting.md#reading-the-logs)) and verbose.
 It contains:
 
-- Each request's method, path, full URL and response status.
-- Request parameters, with `api_key` and `token` removed. They include device and vehicle IDs.
+- Each API request's method, path and response status. The path has numeric IDs masked.
+- Request parameters, with `api_key`, `token` and vehicle and device IDs removed.
+- For a failed request, the status and the size of the response body, not the body itself.
+- Messages from the rest of the integration, which do include vehicle IDs.
 - Auto-Zero specific logs (see [Auto-Zero Debug Logging](debug-auto-zero.md)) that include vehicle
   IDs and sensor values - for example an `Engine RPM for vehicle 123` line - and, for position
   sensors, that means **actual GPS coordinates and other vehicle telemetry appear in the log** at
