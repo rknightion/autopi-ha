@@ -139,9 +139,9 @@ Quick triage before diving into those pages:
 
 ### A metric zeroes right after a Home Assistant restart even though it was fine before
 
-A metric zeroed before the restart is restored as zeroed until fresh data arrives. Look for
-`RESTORED` in the log. If the data behind a stored zero is more than 24 hours old, it is not
-restored and the log shows `SKIPPED`.
+Look for `RESTORED` or `SKIPPED` in the log to see whether the auto-zero manager loaded the stored
+status. Stale data received after the restart can be zeroed again. See
+[State persistence](auto-zero-metrics.md#state-persistence) for how sensor states are restored.
 
 ## Polling interval and rate limits
 

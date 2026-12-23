@@ -36,7 +36,7 @@ logger:
 - **`RESTORED`** - A previously zeroed metric was restored from storage
   - Shows the metric name, vehicle, and how long ago it was zeroed
   
-- **`SKIPPED`** - A stored zero state was too old (>24 hours) and not restored
+- **`SKIPPED`** - A stored zero state was too old (24 hours or more) and not restored
   - Prevents ancient zero states from persisting forever
 
 ### Runtime Evaluation Phase

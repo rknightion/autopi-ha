@@ -80,7 +80,7 @@ The feature is **disabled by default** to ensure existing behavior is maintained
 
 The auto-zero feature includes state persistence to handle Home Assistant restarts:
 
-- **Automatic State Restoration**: Zeroed metrics remain at zero after a restart if the data behind them is less than 24 hours old
+- **Automatic State Restoration**: The auto-zero manager restores a stored zeroed status if the data behind it is less than 24 hours old. The sensor also restores its last state from Home Assistant. Sensors are created only for fields available when the integration loads.
 - **Storage of Zeroed Status**: Each zeroed metric's state is saved to disk
 - **Graceful Recovery**: If storage files are corrupted or missing, the system logs a warning and starts fresh
 - **Per-Entity Tracking**: Each metric is tracked individually - one metric's stale data won't affect others
