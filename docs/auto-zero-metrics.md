@@ -31,7 +31,7 @@ The integration monitors each metric's `last_seen` timestamp from the AutoPi API
 To ensure the auto-zero feature works reliably:
 - **Maximum polling interval**: 10 minutes (enforced by the integration)
 - **Recommended interval**: 1-5 minutes for best results
-- **Why it matters**: With a 15-minute threshold, polling every 10 minutes ensures we catch stale data within 5-25 minutes
+- **Why it matters**: Data is checked on each update, so it is zeroed up to one interval after it passes 15 minutes
 
 ## Affected Metrics
 
@@ -80,12 +80,10 @@ The feature is **disabled by default** to ensure existing behavior is maintained
 
 The auto-zero feature includes state persistence to handle Home Assistant restarts:
 
-- **Automatic State Restoration**: Zeroed metrics remain at zero after HA restarts
+- **Automatic State Restoration**: Zeroed metrics remain at zero after a restart if the data behind them is less than 24 hours old
 - **Storage of Zeroed Status**: Each zeroed metric's state is saved to disk
 - **Graceful Recovery**: If storage files are corrupted or missing, the system logs a warning and starts fresh
 - **Per-Entity Tracking**: Each metric is tracked individually - one metric's stale data won't affect others
-
-This ensures that even if Home Assistant is down for extended periods, sensors won't briefly show stale values before re-zeroing.
 
 ## Limitations
 
@@ -97,16 +95,17 @@ This ensures that even if Home Assistant is down for extended periods, sensors w
 
 ### Auto Zero Enabled Indicator
 
-All sensors (except device tracker and event entities) now include an `auto_zero_enabled` attribute that indicates whether the auto-zero functionality is available for that specific sensor:
+Telemetry sensors, and the Status, Trip Count, Last Trip Distance, Vehicle Count, Fleet Alert Count and Update Duration sensors, include an `auto_zero_enabled` attribute that shows whether auto-zero is available for that sensor:
 
 - **`auto_zero_enabled: true`** - The sensor supports auto-zero functionality (appears on sensors listed in "Affected Metrics" above)
 - **`auto_zero_enabled: false`** - The sensor does not support auto-zero functionality
 
 This attribute appears regardless of whether the auto-zero feature is enabled in the integration configuration. It simply indicates whether the sensor *could* be auto-zeroed if the feature were enabled.
 
-For sensors with `auto_zero_enabled: true` and the feature enabled in configuration, additional attributes will appear:
-- `is_zeroed` - Whether the sensor is currently showing a zeroed value
-- `zeroed_at` - Timestamp when the sensor was last zeroed (if it has been zeroed)
+Sensors with `auto_zero_enabled: true` also have:
+
+- `auto_zero_active` - Whether the sensor is marked as zeroed
+- `auto_zero_last_zeroed` - The `last_seen` time of the stale data behind the zero (only while zeroed)
 
 ## Troubleshooting
 
@@ -128,7 +127,7 @@ The feature adds minimal overhead as checks are performed only during regular da
 
 ## Feedback
 
-As this is a BETA feature, we welcome feedback and bug reports. Please include:
+This is a BETA feature. Include these details in a bug report:
 
 - Vehicle make/model
 - Which metrics are affected

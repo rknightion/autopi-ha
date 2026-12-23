@@ -256,6 +256,10 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
 
                     if is_property:
                         class_info["properties"][item.name] = method_info
+                        if item.name == "name":
+                            return_value = extract_simple_return_value(item)
+                            if isinstance(return_value, str):
+                                class_info["property_name"] = return_value
                         if item.name == "native_unit_of_measurement":
                             return_value = extract_simple_return_value(item)
                             if return_value is not None:
@@ -273,6 +277,30 @@ def extract_class_info(file_path: Path) -> list[dict[str, Any]]:
             classes.append(class_info)
 
     return classes
+
+
+def display_name(
+    class_info: dict[str, Any], entity_type: str, all_classes: list[dict[str, Any]]
+) -> str:
+    """Return the name Home Assistant shows, falling back to the class name.
+
+    Sensors whose name is passed in at run time (one class, several entities) keep the
+    class-derived label.
+    """
+    if name := class_info.get("property_name"):
+        return name
+    if isinstance(name := class_info["attributes"].get("_attr_name"), str) and " " in name:
+        return name
+    if class_inherits(class_info, "AutoPiDataFieldSensorBase", all_classes) or class_inherits(
+        class_info, "AutoPiDataFieldBinarySensor", all_classes
+    ):
+        for call in class_info.get("super_init_calls", []):
+            args = call.get("args", [])
+            if len(args) > 3 and isinstance(args[3], str) and args[3] != "name":
+                return args[3]
+    if isinstance(name := class_info["attributes"].get("_attr_name"), str) and name != "name":
+        return name
+    return humanize_entity_name(class_info["name"], entity_type)
 
 
 def get_entity_description(class_info: dict[str, Any]) -> str:
@@ -325,6 +353,9 @@ def format_enum_value(value: str) -> str:
 
 def get_entity_category(class_info: dict[str, Any], all_classes: list[dict[str, Any]]) -> str:
     """Determine entity category."""
+    # Home Assistant's tracker base class is diagnostic unless a class says otherwise.
+    if class_inherits(class_info, "TrackerEntity", all_classes):
+        return "Diagnostic"
     entity_category = get_all_attributes(class_info, all_classes).get("_attr_entity_category")
     if entity_category and "DIAGNOSTIC" in str(entity_category):
         return "Diagnostic"
@@ -589,9 +620,9 @@ def generate_entity_table(
     table += "|" + "|".join(["-" * 10 for _ in headers]) + "|\n"
 
     for entity in sorted(
-        entities, key=lambda item: humanize_entity_name(item["name"], entity_platform)
+        entities, key=lambda item: display_name(item, entity_platform, all_classes)
     ):
-        name = humanize_entity_name(entity["name"], entity_platform)
+        name = display_name(entity, entity_platform, all_classes)
 
         description = get_entity_description(entity)
         category = get_entity_category(entity, all_classes)
@@ -623,8 +654,8 @@ def generate_event_table(entities: list[dict[str, Any]], all_classes: list[dict[
     table = "| " + " | ".join(headers) + " |\n"
     table += "|" + "|".join(["-" * 10 for _ in headers]) + "|\n"
 
-    for entity in sorted(entities, key=lambda item: humanize_entity_name(item["name"], "event")):
-        name = humanize_entity_name(entity["name"], "event")
+    for entity in sorted(entities, key=lambda item: display_name(item, "event", all_classes)):
+        name = display_name(entity, "event", all_classes)
         description = get_entity_description(entity)
         category = get_entity_category(entity, all_classes)
         event_types = get_event_types(entity, all_classes)
@@ -679,6 +710,8 @@ def main():
         "AutoPiDataFieldSensor",
         "AutoPiAutoZeroDataFieldSensor",
         "AutoPiDataFieldBinarySensor",
+        "AutoPiAccelerometerSensor",
+        "HVBatteryEnergySensorBase",
     }
 
     for cls in all_classes:
@@ -762,7 +795,8 @@ are created dynamically based on the telemetry fields reported by each vehicle.
 
 ### Integration Sensors
 
-These sensors provide information about the AutoPi integration itself:
+These sensors belong to the "AutoPi Integration" device. The Fleet Vehicle Summary row covers four
+sensors: Fleet Vehicles, Fleet Active Now, Fleet Driven Last 30 Days and Fleet On Location.
 
 """
 
@@ -771,7 +805,8 @@ These sensors provide information about the AutoPi integration itself:
     docs_content += """
 ### Vehicle Status & Trip Sensors
 
-These sensors provide general status information for each vehicle:
+These sensors belong to a vehicle device. The Event Volume row covers four sensors: Harsh Events
+and Speeding Events, each over 24 hours and 7 days.
 
 """
 
@@ -919,7 +954,7 @@ Data field sensors provide real-time vehicle telemetry with these additional att
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `frequency` | float | Update frequency in Hz |
+| `frequency` | float | Reporting frequency AutoPi returns for the field |
 | `last_seen` | datetime | Last time data was received |
 | `field_id` | str | AutoPi field identifier |
 | `data_type` | str | Data value type |
@@ -935,7 +970,6 @@ Sensors with auto-zero support include these additional attributes:
 |-----------|------|-------------|
 | `auto_zero_active` | bool | Whether the value is currently zeroed |
 | `auto_zero_last_zeroed` | datetime | When the metric was last zeroed |
-| `auto_zero_cooldown_until` | datetime | When auto-zero can trigger again |
 
 > Note: Some entities add extra attributes specific to their data (alerts, charging, events, etc.).
 > Check the entity state in Home Assistant for the full list of available attributes.
@@ -965,7 +999,7 @@ Many entities expose additional properties that can be accessed programmatically
 
 All entities follow Home Assistant's entity naming conventions:
 
-- **Integration entities**: Named with "AutoPi" prefix (e.g., "AutoPi Vehicle Count")
+- **Integration entities**: Named after the "AutoPi Integration" device (e.g., "AutoPi Integration Vehicle Count")
 - **Vehicle entities**: Named with the vehicle name as prefix (e.g., "My Car Speed")
 - **Unique IDs**: Generated using entry ID and entity-specific suffixes
 
@@ -974,7 +1008,7 @@ All entities follow Home Assistant's entity naming conventions:
 Entities are categorized as follows:
 
 - **Primary**: Main functional entities shown in default views
-- **Diagnostic**: Technical entities for monitoring integration health
+- **Diagnostic**: Entities Home Assistant lists under a device's diagnostics
 
 ## Device Classes
 

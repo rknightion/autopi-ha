@@ -22,9 +22,9 @@ even check the key.
 
 1. Confirm Home Assistant has outbound internet access - the integration is `cloud_polling`; it has
    no local mode and cannot work offline.
-2. If you set a custom **Base URL** during setup, check it's reachable and correct. Leave it blank
-   to use the default `https://api.autopi.io`.
-3. Retry - transient AutoPi API outages surface as this same error.
+2. If you changed the **API Base URL** during setup, check it is correct. The default is
+   `https://api.autopi.io`.
+3. Retry. A short AutoPi outage can cause the same error.
 
 ### "Invalid API key"
 
@@ -43,14 +43,9 @@ aborts rather than creating an entry with nothing to monitor.
 2. Check the token's permissions include vehicle read access - a token scoped away from vehicles
    authenticates fine but sees nothing.
 
-### "AutoPi is already configured"
-
-Only one config entry is created per AutoPi account setup. If you need a second account, add a
-second integration instance with its own API token rather than reusing the first.
-
 ### "Unexpected error"
 
-Anything not classified as a connection or auth failure falls through to this generic error.
+Any other failure gives this error, including a timeout and an HTTP status other than 200 or 401.
 Enable [debug logging](#reading-the-logs) and retry setup - the traceback in the log is the actual
 cause; the config flow only shows the generic message to the UI.
 
@@ -74,8 +69,7 @@ Usually one of:
    notification before assuming something else is wrong.
 2. **AutoPi API unreachable** - check Home Assistant's outbound connectivity and the AutoPi service
    status.
-3. Check the diagnostic sensors (`sensor.autopi_api_calls`, `sensor.autopi_failed_api_calls`,
-   `sensor.autopi_api_success_rate`) for a drop in success rate rather than guessing.
+3. Check the Home Assistant log for warnings and errors from `custom_components.autopi`.
 
 ## Entities missing or unavailable
 
@@ -89,11 +83,11 @@ missing from the selection list:
 
 ### Entities show "unavailable"
 
-Entity availability tracks the underlying vehicle/API state, not a fixed timeout. Check for:
+Check for:
 
-- The vehicle hasn't reported data recently (device offline, ignition-gated reporting mode).
-- The AutoPi API was unreachable on the last update - check
-  `sensor.autopi_api_success_rate` and `sensor.autopi_update_duration`.
+- A telemetry field that has stopped arriving. Its sensor keeps the last value for up to 30 minutes
+  after that value was updated.
+- A failed update. Look for errors from `custom_components.autopi` in the log.
 - A pending reauth (see above) - a stale token makes every entity unavailable at once, not just
   one vehicle's.
 
@@ -139,18 +133,15 @@ Quick triage before diving into those pages:
 ### A metric won't zero even though the vehicle has been off for a while
 
 1. Confirm auto-zero is enabled and the metric is in the affected list (above).
-2. Confirm your **Update Interval** is 1-10 minutes - the integration enforces this range, and
-   the feature needs a short interval to catch staleness promptly. 5-10 minute intervals make
-   auto-zero markedly less responsive; 1 minute is required for it to behave predictably.
+2. Check the **Update Interval**. A longer interval means stale data is noticed later.
 3. Enable debug logging and look for `[AUTO-ZERO EVAL]` entries, which log the data age against the
    15-minute threshold directly - see [Auto-Zero Debug Logging](debug-auto-zero.md).
 
 ### A metric zeroes right after a Home Assistant restart even though it was fine before
 
-This is the state-restoration path: a metric that was zeroed before restart stays zeroed until
-fresh data arrives, specifically to avoid briefly showing pre-restart stale data as if it were
-current. Look for `RESTORED` in the log - if a stored zero state is more than 24 hours old it is
-deliberately **not** restored (logged as `SKIPPED`) rather than persisting forever.
+A metric zeroed before the restart is restored as zeroed until fresh data arrives. Look for
+`RESTORED` in the log. If the data behind a stored zero is more than 24 hours old, it is not
+restored and the log shows `SKIPPED`.
 
 ## Polling interval and rate limits
 
@@ -161,15 +152,11 @@ validation in the options flow.
 
 ### Rate limited by the AutoPi API
 
-A `429` from the AutoPi API is **not** retried automatically - it's logged as `Rate limit
-exceeded` and surfaces as a failed update immediately, so a burst of rate limiting shows up as a
-drop in `sensor.autopi_api_success_rate` right away rather than a delayed recovery. (Server errors
-and connection failures *are* retried - up to 3 attempts with a short linear backoff - but rate
-limiting is not one of those cases.) If you're hitting this often:
+A `429` from the AutoPi API is not retried. It is logged as `Rate limit exceeded` and the request
+is tried again at the next update. If it happens often:
 
-1. Increase **Update Interval** (fewer vehicles polled per minute).
-2. Check `sensor.autopi_failed_api_calls` and `sensor.autopi_api_success_rate` to see whether
-   failures are actually rate-limit related or something else (auth, connectivity).
+1. Raise the **Update Interval**.
+2. Check the log for other failures, such as authentication or connectivity errors.
 3. Note the trade-off with [Auto-Zero Metrics](auto-zero-metrics.md): a short interval is what
    auto-zero needs, and is also what drives up call volume - see
    [API Optimization](api-optimization.md) for the interval trade-offs.
@@ -187,8 +174,7 @@ logger:
     custom_components.autopi.client: debug
 ```
 
-The client logs the HTTP method and endpoint (not the full URL, to avoid leaking the base URL) and
-the response status for every request, and explicitly filters `api_key`/`token` out of any logged
-request parameters. It does not filter sensor values, so debug logs for position and telemetry
-sensors will contain the actual data - including GPS coordinates - while enabled. See
+The client logs each request and its response status, including the full URL, and removes
+`api_key` and `token` from logged request parameters. Sensor values are not removed, so debug logs
+contain vehicle data, including GPS coordinates. See
 [Security](security.md#logging) before sharing debug logs publicly.

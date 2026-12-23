@@ -16,9 +16,9 @@ back up.
 
 A Home Assistant custom integration (HACS or manual install) that polls the **AutoPi cloud API**
 for vehicles on your AutoPi account and exposes them as Home Assistant devices and entities - a
-device tracker per vehicle, GPS position sensors, dozens of OBD/telemetry data field sensors
-created dynamically from whatever fields a given vehicle reports, integration health diagnostics,
-and event entities. See the [Entity Reference](entities.md) for the full list.
+device tracker per vehicle, GPS position sensors, OBD/telemetry data field sensors
+created dynamically from whatever fields a given vehicle reports, trip, alert and diagnostic
+sensors, binary sensors, and event entities. See the [Entity Reference](entities.md) for the full list.
 
 It requires:
 

@@ -143,27 +143,22 @@ class ExampleSensor(AutoPiVehicleEntity, SensorEntity):
 
 ### 4. Write Tests
 
-All code changes should include appropriate tests:
+Changes to behaviour need tests in `tests/`, using the shared fixtures in `tests/conftest.py`:
 
 ```python
-async def test_example_sensor(hass, mock_coordinator):
-    """Test example sensor functionality."""
-    # Arrange
-    sensor = ExampleSensor(mock_coordinator, "test_vehicle")
-    
-    # Act
-    await sensor.async_update()
-    
-    # Assert
-    assert sensor.native_value == expected_value
+async def test_vehicle_sensor_state(mock_coordinator, mock_vehicle):
+    """The status sensor shows the registration plate."""
+    sensor = AutoPiVehicleSensor(mock_coordinator, str(mock_vehicle.id))
+
+    assert sensor.native_value == mock_vehicle.license_plate
 ```
 
 ### 5. Update Documentation
 
 - **Update docstrings** for new or changed code
-- **Add user documentation** for new features
-- **Update changelog** for notable changes
-- **Run documentation generation**:
+- **Add user documentation** in `docs/` for new features
+- **Leave `CHANGELOG.md` alone**: Release Please writes it from commit subjects
+- **Regenerate the entity reference** when entity definitions change, and commit the result:
   ```bash
   just docgen
   ```
@@ -171,36 +166,30 @@ async def test_example_sensor(hass, mock_coordinator):
 ### 6. Test Your Changes
 
 ```bash
-# Run all tests
+# Run all tests, with coverage
 just test
 
-# Run one specific test file (an intentional one-off escape hatch)
-uv run pytest tests/test_sensor.py
+# Run the tests that match a name
+just test filter=<name>
 
-# Run with coverage
-just test
-
-# Test with real Home Assistant
+# Test with a real Home Assistant
 cp -r custom_components/autopi /path/to/ha/config/custom_components/
 ```
 
 ### 7. Commit Changes
 
 ```bash
-# Stage your changes
-git add .
+# Stage only the files you changed
+git add -- path/to/file
 
-# Commit with descriptive message
-git commit -m "feat: add example sensor for vehicle data
-
-- Implement ExampleSensor class
-- Add tests for sensor functionality
-- Update documentation"
+git commit -m "feat: add example sensor for vehicle data"
 ```
+
+A pre-commit hook runs the whole test suite when a Python file is staged.
 
 #### Commit Message Format
 
-Use conventional commits format:
+Use conventional commits. The subject decides the release notes and the next version:
 
 - `feat:` for new features
 - `fix:` for bug fixes
@@ -209,15 +198,15 @@ Use conventional commits format:
 - `refactor:` for code refactoring
 - `chore:` for maintenance tasks
 
+Mark a breaking change with `!`, as in `feat!:`.
+
 ### 8. Push and Create Pull Request
 
 ```bash
-# Push your branch
 git push origin feature/your-feature-name
-
-# Create pull request on GitHub
-# Fill out the PR template with details
 ```
+
+Open a pull request and fill in the template.
 
 ## Pull Request Guidelines
 
@@ -241,34 +230,16 @@ maintainer's step, and it needs acceptance evidence that the repository's checks
 
 ### PR Template
 
-```markdown
-## Description
-Brief description of what this PR does.
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Documentation update
-- [ ] Refactoring
-
-## Testing
-- [ ] Tests added/updated
-- [ ] Manual testing completed
-- [ ] All checks passing
-
-## Checklist
-- [ ] Code follows project style
-- [ ] Documentation updated
-- [ ] Changelog updated
-```
+GitHub fills the description from
+[the pull request template](pull_request_template.md): what changed, why, what you verified, what
+you did not, and a checklist.
 
 ### Review Process
 
-1. **Automated checks** must pass
-2. **Maintainer review** of code and approach
-3. **Testing** by maintainers or community
-4. **Feedback incorporation** as needed
-5. **Final approval** and merge
+1. The required `ci-success` check must pass
+2. A maintainer reviews the code and approach
+3. You address the findings
+4. A maintainer merges
 
 ## Coding Standards
 
@@ -357,7 +328,7 @@ just check
 
 Contributors are recognized in:
 
-- **Changelog** for notable contributions
+- **Changelog** entries generated from commit subjects
 - **GitHub contributors** section
 - **Release notes** for major features
 - **Documentation** acknowledgments
@@ -399,18 +370,7 @@ just docgen         # Generate documentation
 
 ## Release Process
 
-### Version Bumping
-
-1. **Update version** in `manifest.json`
-2. **Update changelog** with new features
-3. **Create release** with GitHub Actions
-4. **Test release** with HACS installation
-
-### Release Types
-
-- **Patch releases** (0.1.1): Bug fixes, minor improvements
-- **Minor releases** (0.2.0): New features, non-breaking changes
-- **Major releases** (1.0.0): Breaking changes, major features
+Release Please manages releases. See [Releases](development.md#release-process).
 
 ## Getting Help
 
@@ -425,6 +385,6 @@ just docgen         # Generate documentation
 - **Issues**: Usually within 1-3 days
 - **Pull Requests**: Review within 1 week
 - **Questions**: Best effort response
-- **Security Issues**: Immediate attention
+- **Security Issues**: Report them privately from the repository's Security tab, not as an issue
 
 Thank you for contributing to the AutoPi Home Assistant integration! Your contributions help make the project better for everyone. 🚗✨ 
