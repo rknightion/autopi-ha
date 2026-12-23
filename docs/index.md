@@ -130,7 +130,7 @@ Ready to get started? Choose your installation method:
 
     Contribute to the project or build custom features
 
-    [:octicons-arrow-right-24: Development](development.md)
+    [:octicons-arrow-right-24: Development](https://github.com/rknightion/autopi-ha/blob/main/.github/development.md)
 
 </div>
 
@@ -140,5 +140,4 @@ Join our community and get help:
 
 - **GitHub**: [rknightion/autopi-ha](https://github.com/rknightion/autopi-ha)
 - **Issues**: [Report bugs or request features](https://github.com/rknightion/autopi-ha/issues)
-- **Discussions**: [Community discussions](https://github.com/rknightion/autopi-ha/discussions)
 - **AutoPi**: [Official AutoPi website](https://autopi.io) 

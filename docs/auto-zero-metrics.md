@@ -1,6 +1,8 @@
 ---
 title: Auto-Zero Metrics (BETA)
 description: How the Auto-Zero Metrics beta feature zeroes stale vehicle telemetry in the AutoPi Home Assistant integration, and how to configure it
+kind: explanation
+reader: user
 ---
 
 # Auto-Zero Metrics (BETA)

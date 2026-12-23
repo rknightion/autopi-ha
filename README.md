@@ -29,7 +29,7 @@ Each vehicle in your AutoPi account is registered as a Home Assistant device. Te
 ### Prerequisites
 
 - Home Assistant `2026.12.0` or newer
-- An active AutoPi account with an API token generated at [app.autopi.io](https://app.autopi.io) (**Account Settings -> API Tokens**)
+- An active AutoPi account with an API token generated at [my.autopi.io](https://my.autopi.io) (**Account Settings -> API Tokens**)
 - At least one AutoPi device installed in a vehicle
 
 ### Install via HACS (recommended)
@@ -156,7 +156,7 @@ For common authentication, missing-data, and polling issues, see [Troubleshootin
 
 ## Development
 
-Development uses Python `3.14.2` or newer, `uv`, and `just`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Development guide](https://m7kni.io/autopi-ha/development/) for contributor guidelines.
+Development uses Python `3.14.2` or newer, `uv`, and `just`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Development guide](.github/development.md) for contributor guidelines.
 
 ```bash
 git clone https://github.com/rknightion/autopi-ha.git

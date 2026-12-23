@@ -8,7 +8,6 @@ Allow: /configuration/
 Allow: /vehicle-data/
 Allow: /api-optimization/
 Allow: /naming-conventions/
-Allow: /development/
 Allow: /entities/
 Allow: /changelog/
 Allow: /faq/

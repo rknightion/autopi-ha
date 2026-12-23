@@ -1,6 +1,8 @@
 ---
 title: Security
 description: What the AutoPi integration can access, where it sends data, what it logs, and how to report a vulnerability
+kind: explanation
+reader: operator
 ---
 
 # Security
@@ -11,7 +13,7 @@ Home Assistant instance, what ends up in the log, and how to report a security i
 ## Credentials and their scope
 
 The integration authenticates to the AutoPi API with a single **API token**, generated at
-[app.autopi.io](https://app.autopi.io) under **Account Settings → API Tokens** and entered during
+[my.autopi.io](https://my.autopi.io) under **Account Settings → API Tokens** and entered during
 setup (or during reauth, if it's later revoked or rotated). It's sent on every request as an
 `Authorization: APIToken <key>` header.
 
@@ -73,8 +75,8 @@ permanently, and redact vehicle IDs/coordinates before pasting logs into a publi
 This repository doesn't publish a separate `SECURITY.md`. For a security issue:
 
 - If it's not sensitive (a hardening suggestion, a non-exploitable weakness), open a normal
-  [GitHub issue](https://github.com/rknightion/autopi-ha/issues) - the project's contributing
-  guide states security issues get priority response.
+  [GitHub issue](https://github.com/rknightion/autopi-ha/issues) - the project's [contributing
+  guide](https://github.com/rknightion/autopi-ha/blob/main/.github/contributing-guide.md) states security issues get priority response.
 - If it's sensitive (something exploitable against a live Home Assistant instance or AutoPi
   account), use GitHub's private vulnerability reporting from the repository's **Security** tab
   rather than a public issue, so the report isn't visible before there's a fix.

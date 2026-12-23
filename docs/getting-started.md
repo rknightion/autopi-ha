@@ -1,6 +1,8 @@
 ---
 title: Getting Started
 description: Install the AutoPi Home Assistant integration, configure API credentials, add a vehicle, and verify its entities.
+kind: guide
+reader: operator
 ---
 
 # Getting Started
@@ -12,7 +14,7 @@ This guide will walk you through setting up the AutoPi Home Assistant integratio
 Before you begin, ensure you have:
 
 ### AutoPi Requirements
-- **AutoPi Account**: Active account at [app.autopi.io](https://app.autopi.io)
+- **AutoPi Account**: Active account at [my.autopi.io](https://my.autopi.io)
 - **AutoPi Device**: At least one AutoPi device installed in your vehicle
 - **API Token**: AutoPi API token with vehicle access permissions
 
@@ -24,7 +26,7 @@ Before you begin, ensure you have:
 ## Step 1: Obtain AutoPi API Token
 
 ### Method 1: AutoPi Dashboard (Recommended)
-1. Log in to [app.autopi.io](https://app.autopi.io)
+1. Log in to [my.autopi.io](https://my.autopi.io)
 2. Navigate to **Account Settings** → **API Tokens**
 3. Click **Generate New Token**
 4. Give your token a descriptive name (e.g., "Home Assistant")
@@ -32,7 +34,7 @@ Before you begin, ensure you have:
 6. **Copy and save** the token securely
 
 ### Method 2: API Documentation
-1. Visit the [AutoPi API documentation](https://api.autopi.io/docs)
+1. Visit the [AutoPi API documentation](https://docs.autopi.io/cloud/api/)
 2. Follow the authentication guide
 3. Generate a token programmatically if needed
 
@@ -46,7 +48,7 @@ Choose your preferred installation method:
 ### Option A: HACS Installation (Recommended)
 
 1. **Install HACS** (if not already installed):
-   - Visit [HACS installation guide](https://hacs.xyz/docs/setup/prerequisites)
+   - Visit [HACS installation guide](https://hacs.xyz/docs/use/download/prerequisites/)
    - Follow the installation instructions
 
 2. **Install Integration**:

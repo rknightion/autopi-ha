@@ -1,6 +1,8 @@
 ---
 title: Auto-Zero Debug Logging
 description: Guide to enabling and interpreting debug logs for the Auto-Zero Metrics feature in the AutoPi Home Assistant integration
+kind: guide
+reader: operator
 ---
 
 # Auto-Zero Debug Logging Guide

@@ -1,6 +1,8 @@
 ---
 title: API Optimization
 description: Reduce AutoPi API calls and costs by tuning polling, caching, entity selection, and update behavior in Home Assistant.
+kind: guide
+reader: operator
 ---
 
 # API Optimization

@@ -1,6 +1,8 @@
 ---
 title: When to Use This
 description: When the AutoPi Home Assistant integration is the right tool, when the AutoPi dashboard or a generic integration serves you better
+kind: explanation
+reader: user
 ---
 
 # When to Use This
@@ -50,7 +52,7 @@ It is read-only: it fetches data, it does not send commands to the vehicle or de
   mode; an AutoPi or Home Assistant connectivity outage means stale or unavailable entities until
   it clears.
 - **You only need to glance at one vehicle occasionally.** If Home Assistant automation isn't the
-  goal, checking the AutoPi account directly at [app.autopi.io](https://app.autopi.io) - where the
+  goal, checking the AutoPi account directly at [my.autopi.io](https://my.autopi.io) - where the
   API token itself is generated - is one less moving part. This page can't say what that dashboard
   does or doesn't offer beyond what's already referenced elsewhere in this documentation, since
   that's AutoPi's product to describe, not this integration's.

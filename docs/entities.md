@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: user
+---
+
 # Entity Reference
 
 This page provides a comprehensive reference of all entities provided by the AutoPi integration.
