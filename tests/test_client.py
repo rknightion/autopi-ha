@@ -1,5 +1,6 @@
 """Tests for AutoPi API client."""
 
+import logging
 from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
@@ -14,6 +15,7 @@ from custom_components.autopi.exceptions import (
     AutoPiAPIError,
     AutoPiAuthenticationError,
     AutoPiConnectionError,
+    AutoPiError,
     AutoPiRateLimitError,
     AutoPiTimeoutError,
 )
@@ -312,3 +314,63 @@ class TestAutoPiClient:
 
         assert vehicles == []
         assert mock_session.request.call_count == 3
+
+
+VEHICLE_SENTINEL = 918273
+DEVICE_SENTINEL = "device-sentinel"
+
+
+def _response(status: int, body: str = "", payload: object = None) -> Mock:
+    response = Mock()
+    response.status = status
+    response.text = AsyncMock(return_value=body)
+    response.json = AsyncMock(return_value=payload)
+    return create_async_context_manager(response)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        _response(200, payload={}),
+        _response(404, f"no vehicle {VEHICLE_SENTINEL} on {DEVICE_SENTINEL}"),
+        _response(400, f"bad vehicle {VEHICLE_SENTINEL} on {DEVICE_SENTINEL}"),
+        _response(500, f"broke on vehicle {VEHICLE_SENTINEL} {DEVICE_SENTINEL}"),
+        aiohttp.ClientError(f"url=/x?vehicle_id={VEHICLE_SENTINEL}&device_id={DEVICE_SENTINEL}"),
+        RuntimeError(f"url=/x?vehicle_id={VEHICLE_SENTINEL}&device_id={DEVICE_SENTINEL}"),
+        TimeoutError(),
+        [
+            aiohttp.ClientError(f"url=/x?vehicle_id={VEHICLE_SENTINEL}&d={DEVICE_SENTINEL}"),
+            _response(404),
+        ]
+        * 5,
+    ],
+    ids=["ok", "404", "400", "500", "connection", "unexpected", "timeout", "retried"],
+)
+async def test_vehicle_and_device_ids_stay_out_of_logs_and_errors(
+    client, mock_session, caplog, outcome
+):
+    """Neither the log (tracebacks included) nor the error text names an id."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.autopi.client")
+    if isinstance(outcome, (Exception, list)):
+        mock_session.request.side_effect = outcome
+    else:
+        mock_session.request.return_value = outcome
+
+    errors = []
+    with patch("custom_components.autopi.client.asyncio.sleep", AsyncMock()):
+        for call in (
+            lambda: client.get_data_fields(DEVICE_SENTINEL, VEHICLE_SENTINEL),
+            lambda: client.get_geofence_summary(VEHICLE_SENTINEL),
+            lambda: client.get_obd_dtcs(VEHICLE_SENTINEL),
+            lambda: client.get_trips(VEHICLE_SENTINEL, DEVICE_SENTINEL),
+            lambda: client.get_device_events(DEVICE_SENTINEL),
+        ):
+            try:
+                await call()
+            except AutoPiError as err:
+                errors.append(str(err))
+
+    assert caplog.records
+    for text in (caplog.text, *errors):
+        assert str(VEHICLE_SENTINEL) not in text
+        assert DEVICE_SENTINEL not in text

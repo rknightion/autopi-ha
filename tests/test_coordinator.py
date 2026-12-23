@@ -1,6 +1,7 @@
 """Tests for AutoPi data update coordinators."""
 
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -605,3 +606,32 @@ class TestAutoPiPositionCoordinator:
             from datetime import timedelta
 
             assert abs(vehicle.position.timestamp - datetime.now(UTC)) < timedelta(seconds=5)
+
+
+@pytest.mark.asyncio
+async def test_all_vehicles_entry_offers_only_vehicles_without_entities(
+    hass, mock_client, mock_vehicle
+):
+    """An empty selection covers the account, so nothing already loaded is new.
+
+    A vehicle that appears after the first fetch has no entities yet, so it is
+    still offered: confirming it reloads the entry.
+    """
+    entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key", "selected_vehicles": []})
+    entry.add_to_hass(hass)
+    later = replace(mock_vehicle, id=789, name="Later Vehicle")
+    mock_client.get_vehicles.return_value = [mock_vehicle]
+
+    with (
+        patch_autopi_dependencies(mock_client),
+        patch.object(hass.config_entries.flow, "async_init", AsyncMock()) as init,
+    ):
+        coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+        await coordinator._async_update_data()
+        assert init.await_count == 0
+
+        mock_client.get_vehicles.return_value = [mock_vehicle, later]
+        await coordinator._async_update_data()
+        await coordinator._async_update_data()
+
+    assert [call.kwargs["data"]["vehicle_id"] for call in init.await_args_list] == ["789"]

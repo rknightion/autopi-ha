@@ -8,6 +8,7 @@ import aiohttp
 import pytest
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.autopi.config_flow import AutoPiConfigFlow
 from custom_components.autopi.const import (
@@ -461,3 +462,29 @@ class TestConfigFlowDiscovery:
         """Test that discovering already configured vehicle aborts."""
         # Note: This test requires complex Home Assistant flow manager setup
         # to properly test unique_id abort functionality
+
+
+async def test_discovery_confirm_keeps_an_all_vehicles_entry(hass: HomeAssistant):
+    """Confirming a discovery must not narrow an entry that covers every vehicle."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={CONF_API_KEY: "test_api_key", CONF_SELECTED_VEHICLES: []}
+    )
+    entry.add_to_hass(hass)
+    flow = AutoPiConfigFlow()
+    flow.hass = hass
+    flow.context = {}
+    await flow.async_step_discovery(
+        {
+            "vehicle_id": "789",
+            "vehicle_name": "New Vehicle",
+            "api_key": "test_api_key",
+            "base_url": DEFAULT_BASE_URL,
+        }
+    )
+
+    with patch.object(hass.config_entries, "async_reload", AsyncMock()) as reload:
+        result = await flow.async_step_discovery_confirm({})
+
+    assert result["reason"] == "vehicle_added"
+    assert entry.data[CONF_SELECTED_VEHICLES] == []
+    reload.assert_awaited_once_with(entry.entry_id)
