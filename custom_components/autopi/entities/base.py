@@ -9,7 +9,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from ..const import DOMAIN, MANUFACTURER
+from ..const import CONFIGURATION_URL, DOMAIN, MANUFACTURER
 from ..coordinator import AutoPiDataUpdateCoordinator
 from ..types import AutoPiVehicle
 
@@ -88,7 +88,7 @@ class AutoPiVehicleEntity(AutoPiEntity):
             name=vehicle.name,
             manufacturer=MANUFACTURER,
             model=f"{vehicle.type} Vehicle",
-            configuration_url="https://app.autopi.io",
+            configuration_url=CONFIGURATION_URL,
             sw_version=None,  # Could be populated if API provides firmware version
         )
 

@@ -41,12 +41,11 @@ logger:
 
 ### Runtime Evaluation Phase
 
-- **`[SENSOR AUTO-ZERO]`** - Sensor-level auto-zero checks
-  - Shows when a sensor checks if it should be zeroed
-  - Special note: "STARTUP PROTECTION" means preventing stale data on HA restart
+- **`Auto-zero check for`** - A sensor is checking whether it should be zeroed
+  - Shows whether auto-zero is enabled
 
-- **`[SENSOR DATA]`** - Raw sensor data
-  - Shows the actual value and age of data from the API
+- **`Sensor ... has value`** - Raw sensor data
+  - Shows the value and `last_seen` time from the API
   
 - **`[AUTO-ZERO EVAL]`** - Auto-zero manager evaluation
   - Shows the age of data vs. the 15-minute threshold
@@ -81,29 +80,27 @@ logger:
 [AUTO-ZERO INIT] Auto-zero manager initialized, auto_zero_enabled=True
 Processing 3 zeroed metrics from storage
 RESTORED zeroed state for Engine RPM (OBD) on vehicle 123 (zeroed 0.5 hours ago)
-[SENSOR INIT] Created sensor Engine RPM for vehicle 123 (field_id: obd.rpm.value, auto-zero capable: True)
-[SENSOR AUTO-ZERO] Checking Engine RPM on vehicle 123: auto_zero_enabled=True
+[SENSOR INIT] Created sensor Engine RPM (OBD) for vehicle 123 (field_id: obd.rpm.value, auto-zero capable: True)
 is_metric_zeroed check: Engine RPM (OBD) on vehicle 123 IS ZEROED (zeroed 30.0 minutes ago)
-[SENSOR AUTO-ZERO] Engine RPM for vehicle 123 is marked as zeroed and no data available, returning 0 (STARTUP PROTECTION)
+Sensor Engine RPM (OBD) for vehicle 123 is marked as zeroed and no data available, returning 0
 ```
 
 ### Scenario 2: Data Becoming Stale
 
 ```text
-[SENSOR DATA] Engine RPM for vehicle 123 has value 0 (last_seen: 2025-01-15T10:00:00, age: 16.5 min)
+Sensor Engine RPM (OBD) for vehicle 123 has value 0 (last_seen: 2025-01-15T10:00:00+00:00)
 [AUTO-ZERO EVAL] Engine RPM (OBD) on vehicle 123: last_seen 16.5 min ago (threshold 15 min), currently zeroed: False
 [AUTO-ZERO ACTION] ZEROING Engine RPM (OBD) for vehicle 123 - data is 16.5 minutes old (threshold: 15 min)
 [AUTO-ZERO SAVE] Scheduling save operation with 1 zeroed metrics
-[SENSOR AUTO-ZERO] RETURNING 0 for Engine RPM on vehicle 123 (auto-zero applied)
+Auto-zeroing sensor Engine RPM (OBD) for vehicle 123
 ```
 
 ### Scenario 3: Fresh Data Arriving
 
 ```text
-[SENSOR DATA] Engine RPM for vehicle 123 has value 850 (last_seen: 2025-01-15T10:20:00, age: 2.1 min)
+Sensor Engine RPM (OBD) for vehicle 123 has value 850 (last_seen: 2025-01-15T10:20:00+00:00)
 [AUTO-ZERO EVAL] Engine RPM (OBD) on vehicle 123: last_seen 2.1 min ago (threshold 15 min), currently zeroed: True
 [AUTO-ZERO ACTION] UN-ZEROING Engine RPM (OBD) for vehicle 123 - fresh data received (2.1 minutes old)
-[SENSOR AUTO-ZERO] Engine RPM on vehicle 123 NOT zeroed, returning actual value 850
 ```
 
 ## Troubleshooting with Logs
@@ -111,7 +108,7 @@ is_metric_zeroed check: Engine RPM (OBD) on vehicle 123 IS ZEROED (zeroed 30.0 m
 ### Issue: Sensor shows stale value on startup
 
 Look for:
-- Missing `[SENSOR AUTO-ZERO] ... STARTUP PROTECTION` log
+- Missing `is marked as zeroed and no data available` log
 - Check if `is_metric_zeroed check` shows the metric as zeroed
 - Verify `RESTORED` log shows the metric was loaded from storage
 
@@ -125,7 +122,7 @@ Look for:
 ### Issue: Sensor zeroing too quickly
 
 Look for:
-- `[SENSOR DATA]` to see the actual last_seen timestamp
+- `has value` to see the actual last_seen timestamp
 - The age calculation might show the data is older than expected
 - Check your AutoPi device's reporting frequency
 

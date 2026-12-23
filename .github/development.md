@@ -4,104 +4,34 @@ This guide provides information for developers who want to contribute to or unde
 
 ## Architecture Overview
 
-The AutoPi integration follows Home Assistant's best practices and design patterns.
-
-### Core Components
-
 ```mermaid
 graph TD
-    A[Home Assistant] --> B[AutoPi Integration]
-    B --> C[Config Flow]
-    B --> D[Coordinator]
-    B --> E[API Client]
-    B --> F[Entities]
-    
-    C --> G[Authentication]
-    C --> H[Vehicle Selection]
-    
-    D --> I[Data Updates]
-    D --> J[Error Handling]
-    
-    E --> K[HTTP Requests]
-    E --> L[Rate Limiting]
-    
-    F --> M[Sensors]
-    F --> N[Device Trackers]
-    F --> O[Binary Sensors]
+    A[Config flow] --> B[Config entry]
+    B --> C[Base coordinator]
+    B --> D[Position coordinator]
+    B --> E[Trip coordinator]
+    C --> F[API client]
+    D --> F
+    E --> F
+    C --> G[Entities]
+    D --> G
+    E --> G
 ```
 
 ### Component Responsibilities
 
-| Component | Purpose | Key Files |
+| Component | Purpose | Key files |
 |-----------|---------|-----------|
-| **Config Flow** | User setup and configuration | `config_flow.py` |
-| **Coordinator** | Data fetching and coordination | `coordinator.py` |
-| **API Client** | AutoPi API communication | `client.py` |
-| **Entities** | Home Assistant entity implementations | `sensor.py`, `device_tracker.py` |
-| **Base Classes** | Shared entity functionality | `entities/base.py` |
+| Config flow | Setup, discovery, reauthentication and options | `config_flow.py` |
+| Coordinators | Polling: vehicles and account data, positions and telemetry, trips | `coordinator.py` |
+| API client | Requests, retries and errors | `client.py` |
+| Platforms | Entities | `sensor.py`, `binary_sensor.py`, `device_tracker.py`, `event.py` |
+| Telemetry sensors | Sensors created from data fields | `data_field_sensors.py`, `position_sensors.py` |
+| Auto-zero | Zeroing stale metrics | `auto_zero.py` |
+| Base classes | Shared entity behaviour | `entities/base.py` |
 
-## Code Structure
-
-### Directory Layout
-
-```text
-custom_components/autopi/
-├── __init__.py              # Main integration setup
-├── config_flow.py           # Configuration flow
-├── coordinator.py           # Data update coordinator
-├── client.py               # AutoPi API client
-├── const.py                # Constants and configuration
-├── exceptions.py           # Custom exception classes
-├── types.py                # Type definitions
-├── sensor.py               # Sensor platform
-├── device_tracker.py       # Device tracker platform
-├── binary_sensor.py        # Binary sensor platform (future)
-├── manifest.json           # Integration metadata
-├── strings.json           # User-facing strings
-├── translations/           # Localization files
-│   └── en.json
-└── entities/               # Entity base classes
-    ├── __init__.py
-    └── base.py
-```
-
-### Key Design Patterns
-
-#### DataUpdateCoordinator Pattern
-The integration uses Home Assistant's DataUpdateCoordinator for efficient data management:
-
-```python
-class AutoPiDataUpdateCoordinator(DataUpdateCoordinator):
-    """Handles data updates from AutoPi API."""
-    
-    async def _async_update_data(self):
-        """Fetch data from API."""
-        # Implementation handles:
-        # - API authentication
-        # - Error handling
-        # - Rate limiting
-        # - Data transformation
-```
-
-#### Entity Base Classes
-Shared functionality through inheritance:
-
-```python
-class AutoPiEntity(CoordinatorEntity, Entity):
-    """Base class for all AutoPi entities."""
-    
-class AutoPiVehicleEntity(AutoPiEntity):
-    """Base class for vehicle-specific entities."""
-```
-
-#### Configuration Management
-Secure configuration handling:
-
-```python
-# API tokens are encrypted
-# Vehicle selection is preserved
-# Options can be updated without reconfiguration
-```
+All three coordinators poll at the same interval. Constants and endpoint paths are in `const.py`,
+response types in `types.py` and errors in `exceptions.py`.
 
 ## Development Environment
 
@@ -138,17 +68,11 @@ Secure configuration handling:
 #### Unit Tests
 
 ```bash
-# Run all tests
+# Run all tests, with coverage
 just test
 
-# Run with coverage
-just test
-
-# Run one specific test file (an intentional one-off escape hatch)
-uv run pytest tests/test_sensor.py
-
-# Run with debugging
-just test
+# Run the tests that match a name
+just test filter=<name>
 ```
 
 #### Integration Testing
@@ -168,138 +92,65 @@ Test with real Home Assistant:
 
 #### Mock Testing
 
-Use mocked API responses for development:
-
-```python
-@pytest.fixture
-def mock_autopi_api():
-    """Mock AutoPi API responses."""
-    with patch("custom_components.autopi.client.AutoPiClient") as mock:
-        # Configure mock responses
-        yield mock
-```
+Tests never call the AutoPi API. `tests/conftest.py` provides `mock_autopi_client`,
+`mock_coordinator` and `mock_vehicle` fixtures.
 
 ## API Integration
 
-### AutoPi API Overview
-
-The integration uses AutoPi's REST API:
-
-- **Base URL**: `https://api.autopi.io`
+- **Base URL**: `https://api.autopi.io`, configurable during setup
 - **Authentication**: `Authorization: APIToken <key>` header
-- **Rate Limits**: Varies by plan
-- **Data Format**: JSON
+- **Methods**: `GET` only
 
-### Key Endpoints
+### Endpoints
 
-| Endpoint | Purpose | Frequency | Data |
-|----------|---------|-----------|------|
-| `/vehicle/v2/profile` | Vehicle information | Medium | Static vehicle data |
-| `/logbook/v2/most_recent_positions/` | Position data | Fast | GPS, speed, altitude |
-
-### API Client Implementation
-
-```python
-class AutoPiClient:
-    """AutoPi API client with retry logic and error handling."""
-    
-    async def get_vehicles(self) -> List[Vehicle]:
-        """Get all vehicles for the account."""
-        
-    async def get_positions(self, vehicle_ids: List[str]) -> Dict[str, Position]:
-        """Get latest positions for specified vehicles."""
-```
+| Endpoint | Data |
+|----------|------|
+| `/vehicle/v2/profile` | Vehicles |
+| `/logbook/storage/data_fields/` | Telemetry fields |
+| `/logbook/v2/most_recent_positions/` | Last position and communication |
+| `/logbook/v2/recent_stats/` | Movement events |
+| `/logbook/v2/trips/` | Trips |
+| `/logbook/events/` | Device events |
+| `/logbook/simplified_events/` | Simplified events |
+| `/logbook/events_histogram/` | Harsh and speeding event counts |
+| `/logbook/fleet_summary/alerts/` | Fleet alerts |
+| `/logbook/fleet_summary/vehicles/` | Fleet vehicle summary |
+| `/fleet/alerts/summary/` | Fleet alert summary |
+| `/fleet/alerts/` | Vehicle alerts |
+| `/fleet/vehicles/{vehicle_id}/geofence_summary/` | Geofences and locations |
+| `/logbook/charging_sessions/` | Charging sessions |
+| `/logbook/diagnostics/` | Diagnostics |
+| `/obd/dtcs/` | Diagnostic trouble codes |
+| `/rfid_events/` | RFID scans |
 
 ### Error Handling
 
-The client implements comprehensive error handling:
-
-- **Network errors**: Retry with exponential backoff
-- **Rate limits**: Respect Retry-After headers
-- **Authentication**: Trigger reauth flow
-- **API errors**: Log and gracefully degrade
+- Server errors and connection errors are retried three times, after 1, 2 and 3 seconds.
+- Timeouts and HTTP 429 are not retried. `Retry-After` is not read.
+- HTTP 401 starts the reauthentication flow.
+- An optional endpoint that returns HTTP 404 is skipped until the integration reloads.
 
 ## Adding New Features
 
-### Adding a New Sensor
+### Adding a telemetry sensor
 
-1. **Define Sensor Class**:
-   ```python
-   class NewVehicleSensor(AutoPiVehicleEntity, SensorEntity):
-       """New sensor for vehicles."""
-       
-       _attr_icon = "mdi:new-icon"
-       _attr_device_class = SensorDeviceClass.TEMPERATURE
-       
-       def __init__(self, coordinator, vehicle_id):
-           super().__init__(coordinator, vehicle_id, "new_sensor")
-           self._attr_name = "New Sensor"
-       
-       @property
-       def native_value(self):
-           if vehicle := self.vehicle:
-               return vehicle.new_data_field
-           return None
-   ```
+1. Add a class in `data_field_sensors.py` (or `position_sensors.py` for `track.pos.*` fields).
+2. Register it in `FIELD_ID_TO_SENSOR_CLASS` (or `POSITION_FIELD_TO_SENSOR_CLASS`). A class with no
+   entry is never created.
+3. Give it a unit only if you have evidence for it: the API returns none.
+4. Add tests and run `just docgen`.
 
-2. **Add to Platform Setup**:
-   ```python
-   # In sensor.py async_setup_entry
-   entities.append(NewVehicleSensor(coordinator, vehicle_id))
-   ```
+### Adding a platform
 
-3. **Update Tests**:
-   ```python
-   def test_new_sensor(hass, mock_coordinator):
-       """Test new sensor functionality."""
-       # Test implementation
-   ```
+Create the platform file and add it to `PLATFORMS` in `const.py`.
 
-### Adding a New Platform
+### Adding an endpoint
 
-1. **Create Platform File**:
-   ```python
-   # binary_sensor.py
-   async def async_setup_entry(hass, config_entry, async_add_entities):
-       """Set up binary sensors."""
-   ```
-
-2. **Add to Constants**:
-   ```python
-   # const.py
-   PLATFORMS = [Platform.SENSOR, Platform.DEVICE_TRACKER, Platform.BINARY_SENSOR]
-   ```
-
-3. **Update Manifest**:
-   ```json
-   {
-     "integration_type": "hub"
-   }
-   ```
-
-### Adding API Endpoints
-
-1. **Extend Client**:
-   ```python
-   async def get_new_data(self, vehicle_id: str) -> NewData:
-       """Fetch new data type from API."""
-       url = f"{self.base_url}/new/endpoint/{vehicle_id}"
-       # Implementation
-   ```
-
-2. **Update Coordinator**:
-   ```python
-   # Add new data fetching to coordinator
-   new_data = await self.client.get_new_data(vehicle_id)
-   ```
-
-3. **Define Types**:
-   ```python
-   # types.py
-   class NewData(TypedDict):
-       field1: str
-       field2: int
-   ```
+1. Add the path as a constant in `const.py`.
+2. Add a method to `AutoPiClient` in `client.py`.
+3. Call it from a coordinator and handle HTTP 404 if the endpoint is optional. Entities never call
+   the client.
+4. Add types in `types.py`.
 
 ## Code Quality
 
@@ -375,37 +226,21 @@ just docgen
 
 ## Release Process
 
-### Version Management
+Releases are made by [Release Please](https://github.com/googleapis/release-please):
 
-1. **Update Version**:
-   ```bash
-   # Update manifest.json
-   "version": "X.Y.Z"
-   ```
+1. Each push to `main` (other than changes only to `.github/` or Renovate settings) updates a release
+   pull request from the Conventional Commit subjects. It bumps the version in `manifest.json` and
+   writes `CHANGELOG.md`. Do not edit either by hand, and do not create tags.
+2. A maintainer merges the release pull request.
+3. Release Please tags the release as `vX.Y.Z` and creates the GitHub release.
+4. The same workflow builds `autopi.zip` from `custom_components/autopi/` and attaches it to the
+   release. HACS installs that file.
 
-2. **Update Changelog**:
-   ```markdown
-   ## [X.Y.Z] - YYYY-MM-DD
-   ### Added
-   - New feature
-   ### Fixed
-   - Bug fix
-   ```
+### CI
 
-3. **Create Release**:
-   ```bash
-   git tag -a vX.Y.Z -m "Release X.Y.Z"
-   git push origin vX.Y.Z
-   ```
-
-### CI/CD Pipeline
-
-GitHub Actions handle:
-
-- **Testing**: Run tests on multiple Python versions
-- **Linting**: Code quality checks
-- **Security**: Security scanning
-- **Release**: Automatic release creation
+The tests workflow runs the docs check, `just check` on Python 3.14, `hassfest`, HACS validation
+and `zizmor`, plus the acceptance evidence and privacy checks on pull requests. `ci-success` is the
+required result. Separate workflows run CodeQL, Bandit and dependency review.
 
 ## Contributing Guidelines
 
@@ -490,20 +325,3 @@ Useful tools for debugging:
 - **Developer Tools**: Entity state inspection
 - **Network Monitor**: API call analysis
 - **Database Browser**: Historical data review
-
-## Future Architecture
-
-### Planned Improvements
-
-- **Local API Support**: If AutoPi adds local connectivity
-- **WebSocket Integration**: Real-time updates
-- **Plugin Architecture**: Extensible data sources
-- **Enhanced Caching**: Better performance
-- **ML Integration**: Predictive features
-
-### Scalability Considerations
-
-- **Multi-account Support**: Multiple AutoPi accounts
-- **Fleet Management**: Enterprise features
-- **Data Pipeline**: Streaming data processing
-- **Cloud Integration**: Enhanced cloud services

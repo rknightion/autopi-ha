@@ -28,6 +28,8 @@ CONF_SUPPRESS_ACCEL_WHEN_STATIONARY: Final = "suppress_accel_when_stationary"
 
 DEFAULT_NAME: Final = "AutoPi"
 DEFAULT_BASE_URL: Final = "https://api.autopi.io"
+# The web app each Home Assistant device links to.
+CONFIGURATION_URL: Final = "https://my.autopi.io"
 DEFAULT_SCAN_INTERVAL: Final = 300  # 5 minutes
 DEFAULT_SCAN_INTERVAL_MINUTES: Final = 5
 

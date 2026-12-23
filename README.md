@@ -44,7 +44,7 @@ Each vehicle in your AutoPi account is registered as a Home Assistant device. Te
 
 ```bash
 wget -O autopi.zip https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip
-unzip autopi.zip -d /config/custom_components/
+unzip autopi.zip -d /config/custom_components/autopi/
 ```
 
 Restart Home Assistant after extracting `custom_components/autopi`.
@@ -74,7 +74,7 @@ See the generated [Entity reference](https://m7kni.io/autopi-ha/entities/) for e
 After setup, open **Settings -> Devices & Services -> AutoPi -> Configure** to adjust:
 
 - **Update Interval** - How often to poll the AutoPi API, from `1` to `10` minutes (default: `1` minute).
-- **Auto-zero Metrics (BETA)** - Automatically zeroes stale motion/engine metrics after 15 minutes without fresh data (requires a 1-minute update interval).
+- **Auto-zero Metrics (BETA)** - Automatically zeroes stale motion/engine metrics after 15 minutes without fresh data.
 - **Suppress Accelerometer When Stationary** - Stops X/Y/Z acceleration updates while the vehicle is stationary (enabled by default).
 - **Auto-discover New Vehicles** - Automatically surfaces newly added vehicles from your AutoPi fleet on the integrations page (enabled by default).
 - **Update API Key** - Rotate your AutoPi API token without removing the integration or losing entity history.

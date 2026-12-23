@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, MANUFACTURER
+from .const import CONFIGURATION_URL, DOMAIN, MANUFACTURER
 from .coordinator import (
     ENDPOINT_KEY_CHARGING_SESSIONS,
     ENDPOINT_KEY_DIAGNOSTICS,
@@ -289,7 +289,7 @@ class AutoPiVehicleCountSensor(AutoPiEntity, SensorEntity):
             identifiers={(DOMAIN, self.coordinator.config_entry.entry_id)},
             name="AutoPi Integration",
             manufacturer=MANUFACTURER,
-            configuration_url="https://app.autopi.io",
+            configuration_url=CONFIGURATION_URL,
         )
 
     @property
@@ -364,7 +364,7 @@ class AutoPiFleetAlertCountSensor(AutoPiEntity, SensorEntity):
             identifiers={(DOMAIN, self.coordinator.config_entry.entry_id)},
             name="AutoPi Integration",
             manufacturer=MANUFACTURER,
-            configuration_url="https://app.autopi.io",
+            configuration_url=CONFIGURATION_URL,
         )
 
 
@@ -403,7 +403,7 @@ class AutoPiFleetVehicleSummarySensor(AutoPiEntity, SensorEntity):
             identifiers={(DOMAIN, self.coordinator.config_entry.entry_id)},
             name="AutoPi Integration",
             manufacturer=MANUFACTURER,
-            configuration_url="https://app.autopi.io",
+            configuration_url=CONFIGURATION_URL,
         )
 
 
@@ -779,7 +779,7 @@ class AutoPiUpdateDurationSensor(AutoPiEntity, SensorEntity):
             identifiers={(DOMAIN, self._config_entry_id)},
             name="AutoPi Integration",
             manufacturer=MANUFACTURER,
-            configuration_url="https://app.autopi.io",
+            configuration_url=CONFIGURATION_URL,
         )
 
 
