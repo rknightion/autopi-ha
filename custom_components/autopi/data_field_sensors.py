@@ -310,7 +310,7 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
 
             # Check if it was zeroed
             if (attrs := last_state.attributes) is not None:
-                if attrs.get("is_zeroed", False):
+                if attrs.get("auto_zero_active", False):
                     # Restore as zeroed
                     self._was_zeroed = True
                     self._restored_value = 0

@@ -295,9 +295,13 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     break
 
             if existing_entry:
-                # Add vehicle to existing entry's selected vehicles
                 selected_vehicles = list(existing_entry.data.get(CONF_SELECTED_VEHICLES, []))
-                if vehicle_id not in selected_vehicles:
+
+                # An empty selection covers every vehicle. Adding an id would narrow
+                # the entry to that one, so only reload it to create the entities.
+                if not selected_vehicles:
+                    await self.hass.config_entries.async_reload(existing_entry.entry_id)
+                elif vehicle_id not in selected_vehicles:
                     selected_vehicles.append(vehicle_id)
 
                     # Update config entry

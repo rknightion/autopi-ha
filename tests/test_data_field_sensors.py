@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
@@ -15,7 +15,9 @@ from homeassistant.const import (
     UnitOfSpeed,
     UnitOfTemperature,
 )
+from homeassistant.core import State
 
+from custom_components.autopi.auto_zero import AutoZeroManager
 from custom_components.autopi.const import DATA_FIELD_TIMEOUT_MINUTES
 from custom_components.autopi.data_field_sensors import (
     AmbientTemperatureSensor,
@@ -25,6 +27,7 @@ from custom_components.autopi.data_field_sensors import (
     BatteryVoltageSensor,
     EVRemainingDistanceSensor,
     FuelRateECUSensor,
+    FuelUsedGPSSensor,
     GSMSignalSensor,
     HVBatteryChargingStateSensor,
     HVBatteryCurrentSensor,
@@ -536,3 +539,27 @@ class TestSensorCreation:
             # Should still create valid sensors and log error for failed one
             assert len(sensors) == 1  # Only battery sensor created
             assert "Failed to create sensor" in caplog.text
+
+
+async def test_zeroed_state_is_restored_from_the_published_attribute(
+    mock_coordinator, mock_vehicle
+):
+    """What a zeroed sensor publishes is what it restores from after a restart."""
+    mock_vehicle.data_fields = {}
+    mock_coordinator.data = {"123": mock_vehicle}
+    mock_coordinator.config_entry.options = {}
+    manager = AutoZeroManager()
+    manager._zeroed_metrics[("123", "std.fuel_used_gps.value")] = datetime.now(UTC)
+
+    with patch(
+        "custom_components.autopi.data_field_sensors.get_auto_zero_manager",
+        return_value=manager,
+    ):
+        published = FuelUsedGPSSensor(mock_coordinator, "123").extra_state_attributes
+        restarted = FuelUsedGPSSensor(mock_coordinator, "123")
+        restarted.async_get_last_state = AsyncMock(
+            return_value=State("sensor.fuel_used", "0", published)
+        )
+        await restarted.async_added_to_hass()
+
+        assert restarted.native_value == 0

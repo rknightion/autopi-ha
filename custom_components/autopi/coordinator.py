@@ -158,6 +158,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._all_vehicles: list[AutoPiVehicle] = []
         # Initialize discovered vehicles with already selected vehicles
         self._discovered_vehicles: set[str] = set(self._selected_vehicles)
+        self._first_fetch_seen = False
 
         # Get configured interval from options or use default
         options = config_entry.options
@@ -1156,6 +1157,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Args:
             vehicles: List of all vehicles from the API
         """
+        # An empty selection covers every vehicle. Those present at the first fetch
+        # get entities when the platforms load, so they are not new. One that appears
+        # later has none until the entry reloads, so it is still offered.
+        if not self._first_fetch_seen:
+            self._first_fetch_seen = True
+            if not self._selected_vehicles:
+                self._discovered_vehicles.update(str(v.id) for v in vehicles)
+
         # Check if discovery is enabled
         if not self.config_entry.options.get(CONF_DISCOVERY_ENABLED, True):
             _LOGGER.debug("Vehicle discovery is disabled")
