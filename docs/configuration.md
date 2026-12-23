@@ -28,7 +28,7 @@ This guide covers all configuration options for the AutoPi Home Assistant integr
 ### API Token Setup
 
 #### Obtaining Your Token
-1. Log in to [app.autopi.io](https://app.autopi.io)
+1. Log in to [my.autopi.io](https://my.autopi.io)
 2. Navigate to **Account Settings** → **API Tokens**
 3. Create a new token with appropriate permissions:
    - **Read Vehicles**: Required for basic functionality

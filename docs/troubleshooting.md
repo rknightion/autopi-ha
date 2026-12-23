@@ -30,7 +30,7 @@ even check the key.
 
 The config flow's authentication test received a `401` from the AutoPi API.
 
-1. Regenerate the token at [app.autopi.io](https://app.autopi.io) under **Account Settings** →
+1. Regenerate the token at [my.autopi.io](https://my.autopi.io) under **Account Settings** →
    **API Tokens** and paste the new value in exactly - no surrounding whitespace.
 2. Confirm the token hasn't expired or been revoked from the AutoPi dashboard.
 

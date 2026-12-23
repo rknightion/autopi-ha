@@ -41,7 +41,7 @@ If you don't have HACS installed:
    - Git installed (for manual HACS installation)
 
 2. **Install HACS**:
-   - Follow the [official HACS installation guide](https://hacs.xyz/docs/setup/prerequisites)
+   - Follow the [official HACS installation guide](https://hacs.xyz/docs/use/download/prerequisites/)
    - Restart Home Assistant after installation
 
 #### Step 2: Install from the HACS Default Repository

@@ -29,7 +29,7 @@ Each vehicle in your AutoPi account is registered as a Home Assistant device. Te
 ### Prerequisites
 
 - Home Assistant `2026.12.0` or newer
-- An active AutoPi account with an API token generated at [app.autopi.io](https://app.autopi.io) (**Account Settings -> API Tokens**)
+- An active AutoPi account with an API token generated at [my.autopi.io](https://my.autopi.io) (**Account Settings -> API Tokens**)
 - At least one AutoPi device installed in a vehicle
 
 ### Install via HACS (recommended)

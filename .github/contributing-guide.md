@@ -367,7 +367,7 @@ Contributors are recognized in:
 ### Useful Links
 
 - **[Home Assistant Developer Docs](https://developers.home-assistant.io/)**: Core development guide
-- **[AutoPi API Docs](https://api.autopi.io/docs)**: API reference
+- **[AutoPi API Docs](https://docs.autopi.io/cloud/api/)**: API reference
 - **[Python Type Hints](https://docs.python.org/3/library/typing.html)**: Type annotation guide
 - **[Pytest Documentation](https://docs.pytest.org/)**: Testing framework
 
@@ -416,8 +416,7 @@ just docgen         # Generate documentation
 
 ### Where to Get Help
 
-- **GitHub Discussions**: General questions and ideas
-- **GitHub Issues**: Specific bugs or feature requests
+- **GitHub Issues**: Questions, ideas, specific bugs or feature requests
 - **Code Comments**: In-line questions during review
 - **Documentation**: Comprehensive guides and references
 

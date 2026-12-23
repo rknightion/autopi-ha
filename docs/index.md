@@ -140,5 +140,4 @@ Join our community and get help:
 
 - **GitHub**: [rknightion/autopi-ha](https://github.com/rknightion/autopi-ha)
 - **Issues**: [Report bugs or request features](https://github.com/rknightion/autopi-ha/issues)
-- **Discussions**: [Community discussions](https://github.com/rknightion/autopi-ha/discussions)
 - **AutoPi**: [Official AutoPi website](https://autopi.io) 

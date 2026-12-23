@@ -241,7 +241,6 @@ For releases prior to v0.2.0, see the [GitHub Releases page](https://github.com/
 
 - **Questions**: Check our [FAQ](faq.md) or see the troubleshooting section on the [main page](index.md)
 - **Issues**: Report bugs on [GitHub Issues](https://github.com/rknightion/autopi-ha/issues)
-- **Discussions**: Join the conversation on [GitHub Discussions](https://github.com/rknightion/autopi-ha/discussions)
 
 ## Links
 

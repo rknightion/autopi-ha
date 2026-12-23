@@ -188,7 +188,7 @@ Entities become unavailable when:
    - Wait for GPS lock (can take 2-5 minutes)
 
 3. **Check AutoPi Dashboard**:
-   - Log in to app.autopi.io
+   - Log in to my.autopi.io
    - Verify device is online
    - Check recent positions
 

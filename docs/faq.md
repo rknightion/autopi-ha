@@ -29,7 +29,7 @@ See the [Installation Guide](installation.md) for detailed instructions.
 
 ### Q: Where do I get an AutoPi API token?
 
-**A:** Log in to [app.autopi.io](https://app.autopi.io) and navigate to **Account Settings** → **API Tokens**. Create a new token with at least read permissions for vehicles and position data.
+**A:** Log in to [my.autopi.io](https://my.autopi.io) and navigate to **Account Settings** → **API Tokens**. Create a new token with at least read permissions for vehicles and position data.
 
 ### Q: The integration doesn't appear in my integration list. What's wrong?
 

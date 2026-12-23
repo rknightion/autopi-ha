@@ -13,7 +13,7 @@ Home Assistant instance, what ends up in the log, and how to report a security i
 ## Credentials and their scope
 
 The integration authenticates to the AutoPi API with a single **API token**, generated at
-[app.autopi.io](https://app.autopi.io) under **Account Settings → API Tokens** and entered during
+[my.autopi.io](https://my.autopi.io) under **Account Settings → API Tokens** and entered during
 setup (or during reauth, if it's later revoked or rotated). It's sent on every request as an
 `Authorization: APIToken <key>` header.
 
