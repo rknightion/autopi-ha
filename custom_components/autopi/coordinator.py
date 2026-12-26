@@ -10,7 +10,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -1161,75 +1160,42 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Args:
             vehicles: List of all vehicles from the API
         """
-        # An entry that covers every vehicle has no selection to prune.
         selected = self._selected_vehicles
+        entry_id = self.config_entry.entry_id
         if selected is None:
+            # An empty response is not enough evidence to remove every device.
+            if not vehicles:
+                return
+            devices = dr.async_entries_for_config_entry(dr.async_get(self.hass), entry_id)
+            known_vehicle_ids = {
+                identifier.removeprefix("vehicle_")
+                for device in devices
+                for domain, identifier in device.identifiers
+                if domain == DOMAIN and identifier.startswith("vehicle_")
+            }
+        else:
+            known_vehicle_ids = selected
+
+        removed_vehicle_ids = known_vehicle_ids - {str(vehicle.id) for vehicle in vehicles}
+        if not removed_vehicle_ids:
             return
 
-        # Get all vehicle IDs from API
-        current_api_vehicle_ids = {str(v.id) for v in vehicles}
-
-        # Find vehicles that are selected but no longer exist in API
-        removed_vehicle_ids = selected - current_api_vehicle_ids
-
-        if removed_vehicle_ids:
-            _LOGGER.warning(
-                "Found %d vehicles that no longer exist in API",
-                len(removed_vehicle_ids),
+        _LOGGER.warning("Found %d vehicles that no longer exist in API", len(removed_vehicle_ids))
+        device_registry = dr.async_get(self.hass)
+        for vehicle_id in removed_vehicle_ids:
+            device = device_registry.async_get_device_by_identifier(
+                (DOMAIN, f"vehicle_{vehicle_id}"), entry_id
             )
+            if device is not None:
+                _LOGGER.debug("Removing device %s for vehicle %s", device.name, vehicle_id)
+                # Home Assistant removes the device's entities on the registry event.
+                device_registry.async_remove_device(device.id)
 
-            # Get device registry
-            device_registry = dr.async_get(self.hass)
-
-            # Get entity registry
-            entity_registry = er.async_get(self.hass)
-
-            for vehicle_id in removed_vehicle_ids:
-                _LOGGER.debug(
-                    "Removing vehicle %s from selected vehicles as it no longer exists in API",
-                    vehicle_id,
-                )
-
-                # Remove the device and all its entities
-                device_entry = device_registry.async_get_device(
-                    identifiers={(DOMAIN, f"vehicle_{vehicle_id}")}
-                )
-
-                if device_entry:
-                    _LOGGER.debug(
-                        "Removing device %s for vehicle %s",
-                        device_entry.name,
-                        vehicle_id,
-                    )
-
-                    # Remove all entities associated with this device
-                    entities = entity_registry.entities.get_entries_for_device_id(
-                        device_entry.id, include_disabled_entities=True
-                    )
-                    for entity in entities:
-                        _LOGGER.debug(
-                            "Removing entity %s for vehicle %s",
-                            entity.entity_id,
-                            vehicle_id,
-                        )
-                        entity_registry.async_remove(entity.entity_id)
-
-                    # Remove the device
-                    device_registry.async_remove_device(device_entry.id)
-
-            # Update selected vehicles to remove the deleted ones
+        self._discovered_vehicles -= removed_vehicle_ids
+        if selected is not None:
             selected -= removed_vehicle_ids
-
-            # Also remove from discovered vehicles
-            self._discovered_vehicles -= removed_vehicle_ids
-
-            # Update config entry with new selected vehicles
-            updated_data = {
-                **self.config_entry.data,
-                CONF_SELECTED_VEHICLES: list(selected),
-            }
+            updated_data = {**self.config_entry.data, CONF_SELECTED_VEHICLES: list(selected)}
             self.hass.config_entries.async_update_entry(self.config_entry, data=updated_data)
-
             _LOGGER.debug(
                 "Updated config entry to remove %d deleted vehicles",
                 len(removed_vehicle_ids),

@@ -38,19 +38,12 @@ def patch_autopi_dependencies(mock_client):
         ),
         patch("custom_components.autopi.coordinator.async_get_clientsession"),
         patch("custom_components.autopi.coordinator.dr.async_get") as mock_dr,
-        patch("custom_components.autopi.coordinator.er.async_get") as mock_er,
+        patch(
+            "custom_components.autopi.coordinator.dr.async_entries_for_config_entry",
+            return_value=[],
+        ),
     ):
-        # Mock device registry
-        mock_device_registry = Mock()
-        mock_device_registry.async_get_device.return_value = None
-        mock_device_registry.async_remove_device = Mock()
-        mock_dr.return_value = mock_device_registry
-        # Mock entity registry
-        mock_entity_registry = Mock()
-        mock_entity_registry.entities = Mock()
-        mock_entity_registry.entities.get_entries_for_device_id.return_value = []
-        mock_entity_registry.async_remove = Mock()
-        mock_er.return_value = mock_entity_registry
+        mock_dr.return_value.async_get_device_by_identifier.return_value = None
         yield
 
 
@@ -165,28 +158,7 @@ class TestAutoPiDataUpdateCoordinator:
         self, mock_hass, mock_config_entry, mock_client, mock_vehicle
     ):
         """Test successful data fetching."""
-        # Mock device and entity registries
-        mock_device_registry = Mock()
-        mock_device_registry.async_get_device = Mock(return_value=None)
-        mock_entity_registry = Mock()
-        mock_entity_registry.entities = Mock()
-        mock_entity_registry.entities.get_entries_for_device_id = Mock(return_value=[])
-
-        with (
-            patch(
-                "custom_components.autopi.coordinator.AutoPiClient",
-                return_value=mock_client,
-            ),
-            patch("custom_components.autopi.coordinator.async_get_clientsession"),
-            patch(
-                "custom_components.autopi.coordinator.dr.async_get",
-                return_value=mock_device_registry,
-            ),
-            patch(
-                "custom_components.autopi.coordinator.er.async_get",
-                return_value=mock_entity_registry,
-            ),
-        ):
+        with patch_autopi_dependencies(mock_client):
             mock_client.get_vehicles.return_value = [mock_vehicle]
             mock_client.get_fleet_alerts.return_value = (0, [])
             mock_client.get_device_events.return_value = []
@@ -202,28 +174,7 @@ class TestAutoPiDataUpdateCoordinator:
     @pytest.mark.asyncio
     async def test_fetch_data_filters_vehicles(self, mock_hass, mock_config_entry, mock_client):
         """Test that only selected vehicles are included."""
-        # Mock device and entity registries
-        mock_device_registry = Mock()
-        mock_device_registry.async_get_device = Mock(return_value=None)
-        mock_entity_registry = Mock()
-        mock_entity_registry.entities = Mock()
-        mock_entity_registry.entities.get_entries_for_device_id = Mock(return_value=[])
-
-        with (
-            patch(
-                "custom_components.autopi.coordinator.AutoPiClient",
-                return_value=mock_client,
-            ),
-            patch("custom_components.autopi.coordinator.async_get_clientsession"),
-            patch(
-                "custom_components.autopi.coordinator.dr.async_get",
-                return_value=mock_device_registry,
-            ),
-            patch(
-                "custom_components.autopi.coordinator.er.async_get",
-                return_value=mock_entity_registry,
-            ),
-        ):
+        with patch_autopi_dependencies(mock_client):
             vehicle1 = AutoPiVehicle(
                 id=123,
                 name="Vehicle 1",
