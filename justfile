@@ -80,7 +80,7 @@ run:
 build:
     rm -rf dist/
     mkdir -p dist/
-    cd custom_components && zip -r ../dist/autopi.zip autopi/ -x "*.pyc" "*/__pycache__/*" "*/.DS_Store"
+    cd custom_components/autopi && zip -r ../../dist/autopi.zip ./ -x "*.pyc" "__pycache__/*" "*/__pycache__/*" ".DS_Store" "*/.DS_Store"
 
 # remove build artifacts and caches
 [confirm('remove build/dist/coverage/cache artifacts?')]
