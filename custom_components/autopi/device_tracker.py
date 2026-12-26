@@ -67,7 +67,7 @@ class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):
         return SourceType.GPS
 
     @property
-    def latitude(self) -> float | None:
+    def latitude(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return latitude value of the device."""
         if self.vehicle and self.vehicle.data_fields:
             loc_field = self.vehicle.data_fields.get("track.pos.loc")
@@ -79,7 +79,7 @@ class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):
         return None
 
     @property
-    def longitude(self) -> float | None:
+    def longitude(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return longitude value of the device."""
         if self.vehicle and self.vehicle.data_fields:
             loc_field = self.vehicle.data_fields.get("track.pos.loc")
@@ -91,7 +91,7 @@ class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):
         return None
 
     @property
-    def location_accuracy(self) -> int:
+    def location_accuracy(self) -> int:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the location accuracy of the device.
 
         Value in meters.
