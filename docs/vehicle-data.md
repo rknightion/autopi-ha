@@ -31,9 +31,9 @@ Vehicle entities carry these attributes, taken from the AutoPi vehicle profile:
 
 ## Telemetry sensors
 
-A telemetry sensor is created for a field only if the vehicle reports it when the integration
-loads. Reload the integration after a vehicle starts to report a new field. If a vehicle has
-several devices and they report the same field, one value wins.
+A telemetry sensor is created when a vehicle reports a supported field, including fields first
+reported after the integration loads. If a vehicle has several devices and they report the same
+field, one value wins.
 
 AutoPi returns no unit with a value, so the units in the entity reference are the integration's
 interpretation of each field. Check them against your vehicle.
@@ -67,11 +67,13 @@ GPS can report small speeds while a vehicle is parked. Use a threshold in automa
 
 ## Trips
 
-Trip sensors are created only for a vehicle that has at least one trip when the integration loads.
-Total distance and average speed are calculated over all trips.
+Trip sensors are created once AutoPi reports at least one trip for the vehicle, including after the
+integration loads. Total distance and average speed are calculated over all trips.
 
 ## Availability
 
+- If the initial position or trip update fails, the integration can still load its other entities.
+  Position and trip entities appear after a successful update supplies their data, without a reload.
 - Entities become unavailable when the update they depend on fails or their vehicle is not in the
   account.
 - A telemetry sensor whose field stops arriving keeps its last value for up to 30 minutes after

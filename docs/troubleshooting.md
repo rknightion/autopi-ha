@@ -98,6 +98,10 @@ telemetry fields a vehicle actually reports. A vehicle without OBD wiring for a 
 without HV battery telemetry, simply never creates the corresponding sensor - this is expected, not
 a bug.
 
+If position or trip entities are missing after setup, check the Home Assistant log for update
+failures. They can appear after a successful update without reloading the integration. See
+[Vehicle data](vehicle-data.md#availability).
+
 ### GPS coordinates or speed look noisy while parked
 
 GPS has inherent jitter and can report small non-zero speeds (0.1-0.5 m/s) or drifting
