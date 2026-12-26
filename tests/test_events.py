@@ -43,6 +43,7 @@ def mock_coordinator(mock_vehicle):
     """Create a mock coordinator."""
     coordinator = MagicMock()
     coordinator.data = {"123": mock_vehicle}
+    coordinator.last_update_success = True
     coordinator.get_device_events = MagicMock(return_value=[])
     return coordinator
 
@@ -234,6 +235,7 @@ async def test_event_setup_skips_unsupported_endpoints(hass: HomeAssistant):
 
     coordinator = MagicMock()
     coordinator.data = {"123": vehicle}
+    coordinator.last_update_success = True
 
     def is_supported(endpoint_key, vehicle_id=None):
         if endpoint_key in {
