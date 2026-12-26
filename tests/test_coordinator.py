@@ -1139,6 +1139,7 @@ class TestAutoPiPositionCoordinatorFailures:
 
             await pos_coord.async_refresh()
             assert pos_coord.last_update_success is True
+            assert pos_coord.data["123"].data_fields is not None
             assert "track.pos.alt" in pos_coord.data["123"].data_fields
 
             mock_client.get_most_recent_positions.side_effect = error
@@ -1148,6 +1149,7 @@ class TestAutoPiPositionCoordinatorFailures:
             await pos_coord.async_refresh()
             assert pos_coord.last_update_success is False
             # Previous data stays intact on UpdateFailed.
+            assert pos_coord.data["123"].data_fields is not None
             assert "track.pos.alt" in pos_coord.data["123"].data_fields
 
     async def test_position_coordinator_partial_failure_keeps_other_vehicle_and_cached_fields(
@@ -1210,6 +1212,7 @@ class TestAutoPiPositionCoordinatorFailures:
             await pos_coord.async_refresh()
 
             assert pos_coord.last_update_success is True
+            assert pos_coord.data["456"].data_fields is not None
             assert pos_coord.data["456"].data_fields["track.pos.alt"].last_value == 275
             # Data field sensor retains cached value on partial failure.
             assert sensor_v1.available is True
