@@ -16,10 +16,9 @@ see [Reading the logs](#reading-the-logs).
 
 ## Setup and config flow
 
-### "Failed to connect to AutoPi API"
+### "Failed to connect to the AutoPi API"
 
-The config flow shows this when the initial connection test to the AutoPi API fails before it can
-even check the key.
+The validation test failed to reach the AutoPi API or timed out before receiving a response.
 
 1. Confirm Home Assistant has outbound internet access - the integration is `cloud_polling`; it has
    no local mode and cannot work offline.
@@ -27,13 +26,32 @@ even check the key.
    `https://api.autopi.io`.
 3. Retry. A short AutoPi outage can cause the same error.
 
-### "Invalid API key"
+### "Invalid AutoPi API key"
 
-The config flow's authentication test received a `401` from the AutoPi API.
+The validation test received a `401` from the AutoPi API.
 
 1. Regenerate the token at [my.autopi.io](https://my.autopi.io) under **Account Settings** →
    **API Tokens** and paste the new value in exactly - no surrounding whitespace.
 2. Confirm the token hasn't expired or been revoked from the AutoPi dashboard.
+
+### "Your AutoPi API key lacks permission to read vehicles"
+
+The validation test received a `403` from the AutoPi API, meaning the key authenticated but was
+refused access to the vehicle profile endpoint.
+
+1. Open [my.autopi.io](https://my.autopi.io) under **Account Settings** → **API Tokens**.
+2. Confirm the token has vehicle read permissions enabled, or generate a new token with the
+   required access.
+
+### "AutoPi API rate limit exceeded"
+
+The validation test received a `429` from the AutoPi API. Wait a few minutes before retrying setup,
+reauthentication, or an API key update.
+
+### "The AutoPi API returned a server error"
+
+The validation test received an HTTP `5xx` response from the AutoPi API. Wait a few minutes and try
+again, or check the AutoPi service status.
 
 ### "No vehicles found in your AutoPi account"
 
@@ -44,11 +62,11 @@ aborts rather than creating an entry with nothing to monitor.
 2. Check the token's permissions include vehicle read access - a token scoped away from vehicles
    authenticates fine but sees nothing.
 
-### "Unexpected error"
+### "Unexpected error while contacting the AutoPi API"
 
-Any other failure gives this error, including a timeout and an HTTP status other than 200 or 401.
-Enable [debug logging](#reading-the-logs) and retry setup - the traceback in the log is the actual
-cause; the config flow only shows the generic message to the UI.
+Any other failure gives this error, including an unexpected `4xx` HTTP status (other than `401`,
+`403`, or `429`) or an unhandled client exception. Enable [debug logging](#reading-the-logs) and
+retry - the status code or traceback in the log shows the actual cause.
 
 ## Authentication during normal operation
 

@@ -17,7 +17,7 @@ else:
         import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlow
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -45,6 +45,8 @@ from .exceptions import (
     AutoPiAPIError,
     AutoPiAuthenticationError,
     AutoPiConnectionError,
+    AutoPiError,
+    AutoPiRateLimitError,
 )
 from .types import AutoPiVehicle
 
@@ -59,6 +61,107 @@ for logger_name in loggers_to_configure:
     logger = logging.getLogger(logger_name)
     logger.setLevel(logging.ERROR)
     logger.propagate = False
+
+
+async def _validate_api_connection(
+    hass: HomeAssistant,
+    api_key: str,
+    base_url: str,
+    *,
+    parse_vehicles: bool = True,
+) -> list[AutoPiVehicle]:
+    """Validate an AutoPi API key and optionally return available vehicles."""
+    session = async_get_clientsession(hass)
+
+    headers = {
+        "Authorization": f"APIToken {api_key}",
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json",
+    }
+
+    url = f"{base_url}{VEHICLE_PROFILE_ENDPOINT}"
+
+    _LOGGER.debug("Testing API connection to %s", url)
+
+    try:
+        async with session.get(
+            url,
+            headers=headers,
+            timeout=aiohttp.ClientTimeout(total=30),
+        ) as response:
+            if response.status == 401:
+                raise AutoPiAuthenticationError("Invalid API key")
+
+            if response.status == 429:
+                raise AutoPiRateLimitError(
+                    "Rate limit exceeded",
+                    status_code=response.status,
+                )
+
+            if response.status != 200:
+                text = await response.text()
+                _LOGGER.error("API returned status %d: %s", response.status, text)
+                raise AutoPiAPIError(
+                    f"API returned status {response.status}",
+                    status_code=response.status,
+                )
+
+            if not parse_vehicles:
+                return []
+
+            data = await response.json()
+
+            _LOGGER.debug(
+                "Successfully connected to API, found %d vehicles",
+                data.get("count", 0),
+            )
+
+            return [
+                AutoPiVehicle.from_api_data(vehicle_data)
+                for vehicle_data in data.get("results", [])
+            ]
+
+    except (aiohttp.ClientError, TimeoutError) as err:
+        _LOGGER.exception("Connection error")
+        raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {err}") from err
+    except Exception:
+        _LOGGER.exception("Unexpected error during API test")
+        raise
+
+
+def _map_api_error(err: AutoPiError, *, context: str) -> str:
+    """Map a known AutoPi error to a config/options flow error key."""
+    if isinstance(err, AutoPiAuthenticationError):
+        _LOGGER.warning("Authentication failed during %s", context)
+        return "invalid_auth"
+    if isinstance(err, AutoPiRateLimitError):
+        _LOGGER.warning("AutoPi API rate limit exceeded during %s", context)
+        return "rate_limited"
+    if isinstance(err, AutoPiAPIError):
+        if err.status_code == 403:
+            _LOGGER.warning("Permission denied by AutoPi API during %s", context)
+            return "insufficient_permissions"
+        if err.status_code == 429:
+            _LOGGER.warning("AutoPi API rate limit exceeded during %s", context)
+            return "rate_limited"
+        if err.status_code is not None and 500 <= err.status_code < 600:
+            _LOGGER.warning(
+                "AutoPi API server error (%d) during %s",
+                err.status_code,
+                context,
+            )
+            return "service_unavailable"
+        _LOGGER.warning(
+            "Unexpected AutoPi API status (%s) during %s",
+            err.status_code,
+            context,
+        )
+        return "unknown"
+    if isinstance(err, AutoPiConnectionError):
+        _LOGGER.warning("Failed to connect to AutoPi API during %s", context)
+        return "cannot_connect"
+    _LOGGER.warning("Unhandled AutoPi error during %s: %s", context, type(err).__name__)
+    return "unknown"
 
 
 class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -103,12 +206,8 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # If we have vehicles, proceed to vehicle selection
                 return await self.async_step_select_vehicles()
 
-            except AutoPiAuthenticationError:
-                _LOGGER.warning("Authentication failed with provided API key")
-                errors["base"] = "invalid_auth"
-            except AutoPiConnectionError:
-                _LOGGER.warning("Failed to connect to AutoPi API")
-                errors["base"] = "cannot_connect"
+            except AutoPiError as err:
+                errors["base"] = _map_api_error(err, context="API connection test")
             except Exception:  # pylint: disable=broad-except
                 _LOGGER.exception("Unexpected error during API connection test")
                 errors["base"] = "unknown"
@@ -188,59 +287,15 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         Raises:
             AutoPiAuthenticationError: If authentication fails
+            AutoPiRateLimitError: If API rate limit is exceeded
             AutoPiConnectionError: If connection fails
             AutoPiAPIError: If API returns an error
         """
-        session = async_get_clientsession(self.hass)
-
-        headers = {
-            "Authorization": f"APIToken {self._api_key}",
-            "User-Agent": USER_AGENT,
-            "Accept": "application/json",
-        }
-
-        url = f"{self._base_url}{VEHICLE_PROFILE_ENDPOINT}"
-
-        _LOGGER.debug("Testing API connection to %s", url)
-
-        try:
-            async with session.get(
-                url,
-                headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
-            ) as response:
-                if response.status == 401:
-                    raise AutoPiAuthenticationError("Invalid API key")
-
-                if response.status != 200:
-                    text = await response.text()
-                    _LOGGER.error("API returned status %d: %s", response.status, text)
-                    raise AutoPiAPIError(
-                        f"API returned status {response.status}",
-                        status_code=response.status,
-                    )
-
-                data = await response.json()
-
-                _LOGGER.debug(
-                    "Successfully connected to API, found %d vehicles",
-                    data.get("count", 0),
-                )
-
-                # Convert API data to AutoPiVehicle objects
-                vehicles = [
-                    AutoPiVehicle.from_api_data(vehicle_data)
-                    for vehicle_data in data.get("results", [])
-                ]
-
-                return vehicles
-
-        except aiohttp.ClientError as err:
-            _LOGGER.exception("Connection error")
-            raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {err}") from err
-        except Exception:
-            _LOGGER.exception("Unexpected error during API test")
-            raise
+        return await _validate_api_connection(
+            self.hass,
+            self._api_key or "",
+            self._base_url,
+        )
 
     async def async_step_discovery(self, discovery_info: dict[str, Any]) -> ConfigFlowResult:
         """Handle discovery of new vehicles.
@@ -385,12 +440,8 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     else:
                         errors["base"] = "no_vehicles"
 
-                except AutoPiAuthenticationError:
-                    _LOGGER.warning("Reauthentication failed with provided API key")
-                    errors["base"] = "invalid_auth"
-                except AutoPiConnectionError:
-                    _LOGGER.warning("Failed to connect to AutoPi API during reauth")
-                    errors["base"] = "cannot_connect"
+                except AutoPiError as err:
+                    errors["base"] = _map_api_error(err, context="reauthentication")
                 except Exception:  # pylint: disable=broad-except
                     _LOGGER.exception("Unexpected error during reauthentication")
                     errors["base"] = "unknown"
@@ -491,45 +542,32 @@ class AutoPiOptionsFlow(OptionsFlow):
             api_key = user_input[CONF_API_KEY]
             base_url = self.config_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL)
 
-            session = async_get_clientsession(self.hass)
-            headers = {
-                "Authorization": f"APIToken {api_key}",
-                "User-Agent": USER_AGENT,
-                "Accept": "application/json",
-            }
-
-            url = f"{base_url}{VEHICLE_PROFILE_ENDPOINT}"
-
             try:
-                async with session.get(
-                    url,
-                    headers=headers,
-                    timeout=aiohttp.ClientTimeout(total=30),
-                ) as response:
-                    if response.status == 401:
-                        errors["base"] = "invalid_auth"
-                    elif response.status == 200:
-                        # Valid API key - update the config entry
-                        self.hass.config_entries.async_update_entry(
-                            self.config_entry,
-                            data={
-                                **self.config_entry.data,
-                                CONF_API_KEY: api_key,
-                            },
-                        )
-
-                        # Reload the integration
-                        await self.hass.config_entries.async_reload(self.config_entry.entry_id)
-
-                        return self.async_abort(reason="api_key_updated")
-                    else:
-                        errors["base"] = "cannot_connect"
-
-            except aiohttp.ClientError:
-                errors["base"] = "cannot_connect"
+                await _validate_api_connection(
+                    self.hass,
+                    api_key,
+                    base_url,
+                    parse_vehicles=False,
+                )
+            except AutoPiError as err:
+                errors["base"] = _map_api_error(err, context="API key validation")
             except Exception:  # pylint: disable=broad-except
                 _LOGGER.exception("Unexpected error during API key validation")
                 errors["base"] = "unknown"
+            else:
+                # Valid API key - update the config entry
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry,
+                    data={
+                        **self.config_entry.data,
+                        CONF_API_KEY: api_key,
+                    },
+                )
+
+                # Reload the integration
+                await self.hass.config_entries.async_reload(self.config_entry.entry_id)
+
+                return self.async_abort(reason="api_key_updated")
 
         return self.async_show_form(
             step_id="api_key",

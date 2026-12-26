@@ -33,14 +33,17 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to AutoPi API",
-      "invalid_auth": "Invalid API key",
-      "unknown": "Unexpected error",
-      "no_vehicles": "No vehicles found in your AutoPi account"
+      "cannot_connect": "Failed to connect to the AutoPi API. Check Home Assistant's internet access and verify the API Base URL, then try again.",
+      "invalid_auth": "Invalid AutoPi API key. Check the key or generate a new API token in my.autopi.io under Account Settings > API Tokens, and paste it without extra spaces.",
+      "insufficient_permissions": "Your AutoPi API key lacks permission to read vehicles. Update the token permissions in my.autopi.io under Account Settings > API Tokens and try again.",
+      "rate_limited": "AutoPi API rate limit exceeded. Wait a few minutes before trying again.",
+      "service_unavailable": "The AutoPi API returned a server error. Wait a few minutes and try again, or check the AutoPi service status.",
+      "unknown": "Unexpected error while contacting the AutoPi API. Check the Home Assistant logs for details and try again.",
+      "no_vehicles": "No vehicles found in your AutoPi account. Confirm a vehicle is registered in my.autopi.io and that your API token has vehicle read access."
     },
     "abort": {
       "already_configured": "AutoPi is already configured",
-      "no_vehicles": "No vehicles found in your AutoPi account",
+      "no_vehicles": "No vehicles found in your AutoPi account. Confirm a vehicle is registered in my.autopi.io and that your API token has vehicle read access.",
       "reauth_successful": "API key updated successfully",
       "api_key_updated": "API key updated successfully",
       "vehicle_added": "Vehicle added successfully"
@@ -78,9 +81,12 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to AutoPi API",
-      "invalid_auth": "Invalid API key",
-      "unknown": "Unexpected error"
+      "cannot_connect": "Failed to connect to the AutoPi API. Check Home Assistant's internet access and verify the API Base URL, then try again.",
+      "invalid_auth": "Invalid AutoPi API key. Check the key or generate a new API token in my.autopi.io under Account Settings > API Tokens, and paste it without extra spaces.",
+      "insufficient_permissions": "Your AutoPi API key lacks permission to read vehicles. Update the token permissions in my.autopi.io under Account Settings > API Tokens and try again.",
+      "rate_limited": "AutoPi API rate limit exceeded. Wait a few minutes before trying again.",
+      "service_unavailable": "The AutoPi API returned a server error. Wait a few minutes and try again, or check the AutoPi service status.",
+      "unknown": "Unexpected error while contacting the AutoPi API. Check the Home Assistant logs for details and try again."
     },
     "abort": {
       "api_key_updated": "API key updated successfully"
