@@ -451,3 +451,97 @@ async def test_vehicle_removed_only_after_consecutive_missing_refreshes(
         assert entry.data[CONF_SELECTED_VEHICLES] == [SECOND]
     else:
         assert CONF_SELECTED_VEHICLES not in entry.data
+
+
+@pytest.mark.parametrize(
+    "initial_response",
+    [[1], []],
+    ids=["omitted_one", "empty_initial"],
+)
+async def test_selected_vehicle_missing_during_initial_refresh_restores_on_return(
+    hass: HomeAssistant, client: Mock, initial_response: list[int]
+) -> None:
+    """Restore entities for a selected vehicle absent at setup, without spurious reloads."""
+    vehicles = client.get_vehicles.return_value
+    client.get_vehicles.return_value = [vehicles[index] for index in initial_response]
+    client.get_trips.return_value = (1, [])
+
+    entry = await _set_up_entry(hass, scoped=True)
+    devices = dr.async_get(hass)
+    first_id = (DOMAIN, f"vehicle_{FIRST}")
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+
+    assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is None
+    assert f"{prefix}vehicle" not in _entry_entity_ids(hass, entry.entry_id)
+    assert set(entry.data[CONF_SELECTED_VEHICLES]) == {FIRST, SECOND}
+
+    # Returning on refresh 2 before confirmation restores its device and entities.
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is not None
+    restored = _entry_entity_ids(hass, entry.entry_id)
+    assert {
+        f"{prefix}{suffix}" for suffix in ("vehicle", "events", "tracker", "movement", "trip_count")
+    } <= restored.keys()
+    vehicle_state = hass.states.get(restored[f"{prefix}vehicle"])
+    assert vehicle_state is not None
+    assert vehicle_state.state != "unavailable"
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert set(entry.data[CONF_SELECTED_VEHICLES]) == {FIRST, SECOND}
+
+    # A vehicle already present at setup that misses one refresh and returns must not reload.
+    loaded_coordinator = entry.runtime_data.coordinator
+    with patch.object(
+        hass.config_entries,
+        "async_schedule_reload",
+        wraps=hass.config_entries.async_schedule_reload,
+    ) as schedule_reload:
+        client.get_vehicles.return_value = [vehicles[1]]
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        client.get_vehicles.return_value = vehicles
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    schedule_reload.assert_not_called()
+    assert entry.runtime_data.coordinator is loaded_coordinator
+    assert _entry_entity_ids(hass, entry.entry_id) == restored
+    vehicle_state = hass.states.get(restored[f"{prefix}vehicle"])
+    assert vehicle_state is not None
+    assert vehicle_state.state != "unavailable"
+
+
+@pytest.mark.parametrize("scoped", [False, True], ids=["all", "scoped"])
+async def test_vehicle_missing_during_reload_restores_on_return(
+    hass: HomeAssistant, client: Mock, scoped: bool
+) -> None:
+    """Restore unavailable entities when a retained vehicle is absent during reload."""
+    vehicles = client.get_vehicles.return_value
+    entry = await _set_up_entry(hass, scoped=scoped)
+
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+    before = _entry_entity_ids(hass, entry.entry_id)
+    assert f"{prefix}vehicle" in before
+
+    # Reload while FIRST is temporarily absent from the API response.
+    client.get_vehicles.return_value = [vehicles[1]]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    missing_state = hass.states.get(before[f"{prefix}vehicle"])
+    assert missing_state is not None
+    assert missing_state.state == "unavailable"
+
+    # Returning on refresh 2 restores FIRST's entities without starting discovery.
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert _entry_entity_ids(hass, entry.entry_id) == before
+    restored_state = hass.states.get(before[f"{prefix}vehicle"])
+    assert restored_state is not None
+    assert restored_state.state != "unavailable"
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
