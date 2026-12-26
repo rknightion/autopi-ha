@@ -99,9 +99,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
 
                 # Check if auto-zero should be applied
                 if self._field_id in AUTO_ZERO_METRICS:
-                    auto_zero_enabled = self.coordinator.config_entry.options.get(
-                        CONF_AUTO_ZERO_ENABLED, False
-                    )
+                    auto_zero_enabled = self._auto_zero_enabled()
                     _LOGGER.debug(
                         "Auto-zero check for %s on vehicle %s: enabled=%s, field_id=%s, options=%s",
                         self._attr_name,
@@ -163,12 +161,19 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             )
             return None
 
+    def _auto_zero_enabled(self) -> bool:
+        """Return whether auto-zero is enabled in the integration options."""
+        return bool(self.coordinator.config_entry.options.get(CONF_AUTO_ZERO_ENABLED, False))
+
     def _has_zero_fallback(self) -> bool:
-        """Return whether either store marks this sensor as zeroed."""
-        return self._restored_zeroed or (
+        """Return whether either store supplies an enabled zero fallback."""
+        return (
             self._field_id in AUTO_ZERO_METRICS
-            and bool(self.coordinator.config_entry.options.get(CONF_AUTO_ZERO_ENABLED, False))
-            and get_auto_zero_manager().is_metric_zeroed(self._vehicle_id, self._field_id)
+            and self._auto_zero_enabled()
+            and (
+                self._restored_zeroed
+                or get_auto_zero_manager().is_metric_zeroed(self._vehicle_id, self._field_id)
+            )
         )
 
     @property
@@ -219,6 +224,10 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
 
         # Add detailed auto-zero status if enabled
         if self._field_id in AUTO_ZERO_METRICS:
+            if not self._auto_zero_enabled():
+                attrs["auto_zero_active"] = False
+                return attrs
+
             auto_zero_manager = get_auto_zero_manager()
             auto_zero_status = auto_zero_manager.get_metric_status(self._vehicle_id, self._field_id)
             # Remove the redundant auto_zero_enabled from status since we already added it
