@@ -16,16 +16,18 @@ default `1`.
 
 | Scope | Calls on each update |
 |-------|----------------------|
-| Account | Vehicle profiles, fleet alerts, fleet alert summary, fleet vehicle summary, RFID events, most recent positions (6) |
+| Account | Vehicle profiles, fleet alerts, fleet vehicle summary, RFID events, most recent positions (5) |
 | Each vehicle | Vehicle alerts, charging sessions, DTCs, geofence summary, simplified events, latest trip (6) |
-| Each vehicle with a device | Diagnostics, harsh event histogram, speeding event histogram (3) |
+| Each vehicle with a device | Harsh event histogram, speeding event histogram (2) |
 | Each device | Device events, data fields, recent stats (3) |
 
-For one vehicle with one device that is 18 calls per update, or about 25,900 a day at the default
-interval. Three such vehicles make 42 calls per update, or about 60,500 a day. At 10 minutes,
+For one vehicle with one device that is 16 calls per update, or about 23,000 a day at the default
+interval. Three such vehicles make 38 calls per update, or about 54,700 a day. At 10 minutes,
 divide those figures by ten.
 
 Additions and reductions:
+
+- Diagnostics adds one call per vehicle with a device only when its DTC endpoint is unsupported or fails.
 
 - Total trip distance reads every trip, 500 per call, when a new trip appears or after six hours.
 - When the trip endpoint is supported, the integration checks every monitored vehicle for trips,
