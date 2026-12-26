@@ -44,7 +44,6 @@ from .types import (
     DataFieldValue,
     DtcEntry,
     FleetAlert,
-    FleetAlertSummary,
     FleetVehicleSummary,
     GeofenceSummary,
     RecentStatEvent,
@@ -67,7 +66,6 @@ ENDPOINT_KEY_CHARGING_SESSIONS = "charging_sessions"
 ENDPOINT_KEY_DIAGNOSTICS = "diagnostics"
 ENDPOINT_KEY_EVENTS_HISTOGRAM = "events_histogram"
 ENDPOINT_KEY_FLEET_ALERTS = "fleet_alerts"
-ENDPOINT_KEY_FLEET_ALERTS_SUMMARY = "fleet_alerts_summary"
 ENDPOINT_KEY_FLEET_VEHICLE_SUMMARY = "fleet_vehicle_summary"
 ENDPOINT_KEY_GEOFENCE_SUMMARY = "geofence_summary"
 ENDPOINT_KEY_MOST_RECENT_POSITIONS = "most_recent_positions"
@@ -120,8 +118,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._device_events: dict[str, list[AutoPiEvent]] = {}
         self._last_event_timestamps: dict[str, str] = {}
 
-        # Fleet alerts summary and per-vehicle alerts
-        self._fleet_alert_summary: FleetAlertSummary | None = None
+        # Per-vehicle alerts
         self._vehicle_alerts: dict[str, dict[str, Any]] = {}
 
         # Charging sessions per vehicle
@@ -131,6 +128,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._vehicle_diagnostics: dict[str, dict[str, Any]] = {}
         self._vehicle_dtcs: dict[str, list[DtcEntry]] = {}
         self._last_dtc_ids: dict[str, str] = {}
+        self._dtc_read_failed: set[str] = set()
 
         # Geofence summary per vehicle
         self._geofence_summary: dict[str, GeofenceSummary] = {}
@@ -296,22 +294,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     self._failed_api_calls += 1
                     _LOGGER.warning("Failed to fetch fleet alerts: %s", err)
                     # Continue even if alerts fail
-
-            # Fetch fleet alert summary
-            if self.is_endpoint_supported(ENDPOINT_KEY_FLEET_ALERTS_SUMMARY):
-                try:
-                    self._total_api_calls += 1
-                    self._fleet_alert_summary = await self._client.get_fleet_alerts_summary()
-                except AutoPiAPIError as err:
-                    self._failed_api_calls += 1
-                    if err.status_code == 404:
-                        self._record_unsupported_endpoint(ENDPOINT_KEY_FLEET_ALERTS_SUMMARY)
-                        self._fleet_alert_summary = None
-                    else:
-                        _LOGGER.warning("Failed to fetch fleet alerts summary: %s", err)
-                except (AutoPiConnectionError, AutoPiTimeoutError) as err:
-                    self._failed_api_calls += 1
-                    _LOGGER.warning("Failed to fetch fleet alerts summary: %s", err)
 
             # Fetch events for each device
             for vehicle in data.values():
@@ -503,10 +485,47 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                             err,
                         )
 
-                # Diagnostics and DTCs
+                # Diagnostics and DTCs (diagnostics only fetched when DTCs are unsupported or failed)
                 primary_device_id = vehicle.devices[0] if vehicle.devices else None
-                if primary_device_id and self.is_endpoint_supported(
-                    ENDPOINT_KEY_DIAGNOSTICS, vehicle_id
+                if self.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id):
+                    try:
+                        self._total_api_calls += 1
+                        dtcs = await self._client.get_obd_dtcs(vehicle.id)
+                        self._vehicle_dtcs[vehicle_id] = dtcs
+                        self._dtc_read_failed.discard(vehicle_id)
+                        self._vehicle_diagnostics.pop(vehicle_id, None)
+                        self._process_new_dtc_events(vehicle_id, dtcs)
+                    except AutoPiAPIError as err:
+                        self._failed_api_calls += 1
+                        if err.status_code == 404:
+                            self._record_unsupported_endpoint(ENDPOINT_KEY_OBD_DTCS, vehicle_id)
+                            self._vehicle_dtcs.pop(vehicle_id, None)
+                            self._last_dtc_ids.pop(vehicle_id, None)
+                            self._dtc_read_failed.discard(vehicle_id)
+                        else:
+                            self._dtc_read_failed.add(vehicle_id)
+                            _LOGGER.warning(
+                                "Failed to fetch DTCs for vehicle %s: %s",
+                                vehicle.log_name,
+                                err,
+                            )
+                    except (AutoPiConnectionError, AutoPiTimeoutError) as err:
+                        self._failed_api_calls += 1
+                        self._dtc_read_failed.add(vehicle_id)
+                        _LOGGER.warning(
+                            "Failed to fetch DTCs for vehicle %s: %s",
+                            vehicle.log_name,
+                            err,
+                        )
+
+                need_diagnostics = (
+                    not self.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id)
+                    or vehicle_id in self._dtc_read_failed
+                )
+                if (
+                    need_diagnostics
+                    and primary_device_id
+                    and self.is_endpoint_supported(ENDPOINT_KEY_DIAGNOSTICS, vehicle_id)
                 ):
                     try:
                         self._total_api_calls += 1
@@ -527,32 +546,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         self._failed_api_calls += 1
                         _LOGGER.warning(
                             "Failed to fetch diagnostics for vehicle %s: %s",
-                            vehicle.log_name,
-                            err,
-                        )
-
-                if self.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id):
-                    try:
-                        self._total_api_calls += 1
-                        dtcs = await self._client.get_obd_dtcs(vehicle.id)
-                        self._vehicle_dtcs[vehicle_id] = dtcs
-                        self._process_new_dtc_events(vehicle_id, dtcs)
-                    except AutoPiAPIError as err:
-                        self._failed_api_calls += 1
-                        if err.status_code == 404:
-                            self._record_unsupported_endpoint(ENDPOINT_KEY_OBD_DTCS, vehicle_id)
-                            self._vehicle_dtcs.pop(vehicle_id, None)
-                            self._last_dtc_ids.pop(vehicle_id, None)
-                        else:
-                            _LOGGER.warning(
-                                "Failed to fetch DTCs for vehicle %s: %s",
-                                vehicle.log_name,
-                                err,
-                            )
-                    except (AutoPiConnectionError, AutoPiTimeoutError) as err:
-                        self._failed_api_calls += 1
-                        _LOGGER.warning(
-                            "Failed to fetch DTCs for vehicle %s: %s",
                             vehicle.log_name,
                             err,
                         )
@@ -1025,16 +1018,21 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
     def get_vehicle_dtc_count(self, vehicle_id: str) -> int | None:
         """Return DTC count for a vehicle."""
-        if not (
-            self.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id)
-            or self.is_endpoint_supported(ENDPOINT_KEY_DIAGNOSTICS, vehicle_id)
-        ):
+        obd_supported = self.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id)
+        diag_supported = self.is_endpoint_supported(ENDPOINT_KEY_DIAGNOSTICS, vehicle_id)
+        if not (obd_supported or diag_supported):
             return None
-        dtcs = self._vehicle_dtcs.get(vehicle_id, [])
-        if dtcs:
-            return len(dtcs)
-        diagnostics = self._vehicle_diagnostics.get(vehicle_id, {})
-        return int(diagnostics.get("count", 0))
+        if (
+            obd_supported
+            and vehicle_id not in self._dtc_read_failed
+            and vehicle_id in self._vehicle_dtcs
+        ):
+            return len(self._vehicle_dtcs[vehicle_id])
+        if diag_supported and vehicle_id in self._vehicle_diagnostics:
+            return int(self._vehicle_diagnostics[vehicle_id].get("count", 0))
+        if obd_supported and vehicle_id in self._vehicle_dtcs:
+            return len(self._vehicle_dtcs[vehicle_id])
+        return 0
 
     def get_vehicle_last_dtc(self, vehicle_id: str) -> DtcEntry | None:
         """Return last DTC entry for a vehicle."""

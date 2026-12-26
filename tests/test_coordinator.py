@@ -19,6 +19,7 @@ from pytest_homeassistant.common import (
 from custom_components.autopi.const import CONF_SELECTED_VEHICLES, DOMAIN
 from custom_components.autopi.coordinator import (
     ENDPOINT_KEY_MOST_RECENT_POSITIONS,
+    ENDPOINT_KEY_OBD_DTCS,
     ENDPOINT_KEY_RECENT_STATS,
     ENDPOINT_KEY_TRIPS,
     AutoPiDataUpdateCoordinator,
@@ -32,7 +33,7 @@ from custom_components.autopi.exceptions import (
     AutoPiConnectionError,
     AutoPiTimeoutError,
 )
-from custom_components.autopi.types import AutoPiTrip, AutoPiVehicle, DataFieldValue
+from custom_components.autopi.types import AutoPiTrip, AutoPiVehicle, DataFieldValue, DtcEntry
 
 
 @contextmanager
@@ -1254,3 +1255,164 @@ class TestAutoPiPositionCoordinatorFailures:
             await pos_coord.async_refresh()
             assert pos_coord.last_update_success is False
             assert pos_coord.is_endpoint_supported(ENDPOINT_KEY_RECENT_STATS, "123") is False
+
+
+class TestBaseCoordinatorAlertSummaryAndDiagnostics:
+    """Regression tests for issue #767 alert summary removal and diagnostics gating."""
+
+    async def test_base_update_does_not_request_fleet_alert_summary(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """Base coordinator updates never call the unused fleet alert summary endpoint."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+
+        assert coordinator.last_update_success is True
+        assert mock_client.get_fleet_alerts_summary.await_count == 0
+
+    @pytest.mark.parametrize(
+        ("dtcs", "expected_count"),
+        [
+            ([], 0),
+            (
+                [
+                    DtcEntry(
+                        code="P0300",
+                        description="Random misfire",
+                        occurred_at=datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
+                    )
+                ],
+                1,
+            ),
+        ],
+        ids=["healthy-empty", "with-codes"],
+    )
+    async def test_base_update_skips_diagnostics_when_dtc_succeeds(
+        self, hass, mock_client, mock_vehicle, dtcs, expected_count
+    ):
+        """Successful DTC reads skip diagnostics even when the DTC list is empty."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_obd_dtcs.return_value = dtcs
+        mock_client.get_diagnostics.return_value = {"count": 4, "results": []}
+
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+
+        assert coordinator.last_update_success is True
+        assert mock_client.get_obd_dtcs.await_count == 1
+        assert mock_client.get_diagnostics.await_count == 0
+        assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) == expected_count
+
+    async def test_base_update_falls_back_to_diagnostics_when_dtc_unsupported(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """When DTC endpoint returns 404, fall back to diagnostics for DTC count."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_obd_dtcs.side_effect = AutoPiAPIError("Not found", status_code=404)
+        mock_client.get_diagnostics.return_value = {"count": 3, "results": []}
+
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+
+            assert coordinator.last_update_success is True
+            assert mock_client.get_obd_dtcs.await_count == 1
+            assert mock_client.get_diagnostics.await_count == 1
+            assert (
+                coordinator.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, str(mock_vehicle.id))
+                is False
+            )
+            assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) == 3
+
+            mock_client.get_diagnostics.return_value = {"count": 5, "results": []}
+            await coordinator.async_refresh()
+
+            assert mock_client.get_obd_dtcs.await_count == 1
+            assert mock_client.get_diagnostics.await_count == 2
+            assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) == 5
+
+    @pytest.mark.parametrize("error", _TRANSIENT_ERRORS)
+    async def test_base_update_falls_back_to_diagnostics_when_dtc_fails_and_recovers(
+        self, hass, mock_client, mock_vehicle, error
+    ):
+        """Transient DTC errors fall back to diagnostics, then recovery stops fetching diagnostics."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_data_fields.return_value = {}
+        mock_client.get_trips = AsyncMock(return_value=(0, []))
+        mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+        mock_client.get_obd_dtcs.return_value = [
+            DtcEntry(code="P0101", description="MAF range", occurred_at=None)
+        ]
+        mock_client.get_diagnostics.return_value = {"count": 4, "results": []}
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            entities = er.async_get(hass)
+            by_unique = {
+                e.unique_id: e.entity_id
+                for e in er.async_entries_for_config_entry(entities, entry.entry_id)
+            }
+            dtc_entity_id = by_unique[f"{entry.entry_id}_vehicle_{mock_vehicle.id}_dtc_count"]
+
+            base_coord = entry.runtime_data.coordinator
+            assert mock_client.get_diagnostics.await_count == 0
+            assert hass.states.get(dtc_entity_id).state == "1"
+
+            # Transient DTC failure falls back to diagnostics for the sensor state.
+            mock_client.get_obd_dtcs.side_effect = error
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert mock_client.get_diagnostics.await_count == 1
+            assert hass.states.get(dtc_entity_id).state == "4"
+
+            # Recovery with an empty DTC list reports 0 without polling diagnostics again.
+            mock_client.get_obd_dtcs.side_effect = None
+            mock_client.get_obd_dtcs.return_value = []
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert mock_client.get_diagnostics.await_count == 1
+            assert hass.states.get(dtc_entity_id).state == "0"
+
+    async def test_base_update_falls_back_to_diagnostics_on_initial_dtc_failure(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """Initial DTC failure uses diagnostics fallback without fetching again once recovered."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_obd_dtcs.side_effect = AutoPiAPIError("Server error", status_code=500)
+        mock_client.get_diagnostics.return_value = {"count": 2, "results": []}
+
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+
+            assert coordinator.last_update_success is True
+            assert mock_client.get_diagnostics.await_count == 1
+            assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) == 2
+
+            mock_client.get_obd_dtcs.side_effect = None
+            mock_client.get_obd_dtcs.return_value = []
+            await coordinator.async_refresh()
+
+            assert mock_client.get_diagnostics.await_count == 1
+            assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) == 0
