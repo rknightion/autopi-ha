@@ -10,18 +10,17 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DATA_FIELD_TIMEOUT_MINUTES, DOMAIN
+from .const import DATA_FIELD_TIMEOUT_MINUTES
 from .coordinator import (
     ENDPOINT_KEY_CHARGING_SESSIONS,
     ENDPOINT_KEY_MOST_RECENT_POSITIONS,
     AutoPiDataUpdateCoordinator,
 )
 from .entities.base import AutoPiVehicleEntity
-from .types import DataFieldValue
+from .types import AutoPiConfigEntry, DataFieldValue
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -254,13 +253,12 @@ class TrackerOnlineBinarySensor(AutoPiVehicleEntity, BinarySensorEntity):
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: AutoPiConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up AutoPi binary sensors from a config entry."""
-    data = hass.data[DOMAIN][config_entry.entry_id]
-    coordinator: AutoPiDataUpdateCoordinator = data["coordinator"]
-    position_coordinator: AutoPiDataUpdateCoordinator = data["position_coordinator"]
+    coordinator = config_entry.runtime_data.coordinator
+    position_coordinator = config_entry.runtime_data.position_coordinator
 
     entities: list[BinarySensorEntity] = []
 

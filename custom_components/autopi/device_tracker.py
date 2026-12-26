@@ -7,27 +7,23 @@ from typing import Any
 
 from homeassistant.components.device_tracker import SourceType
 from homeassistant.components.device_tracker.config_entry import TrackerEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import (
-    DOMAIN,
-)
 from .coordinator import AutoPiDataUpdateCoordinator
 from .entities.base import AutoPiVehicleEntity
+from .types import AutoPiConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: AutoPiConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up AutoPi device tracker from a config entry."""
-    data = hass.data[DOMAIN][config_entry.entry_id]
-    position_coordinator: AutoPiDataUpdateCoordinator = data["position_coordinator"]
+    position_coordinator = config_entry.runtime_data.position_coordinator
 
     registered: set[str] = set()
 

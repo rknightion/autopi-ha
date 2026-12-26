@@ -11,7 +11,6 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfLength, UnitOfSpeed, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -34,21 +33,21 @@ from .coordinator import (
 from .data_field_sensors import create_data_field_sensors
 from .entities.base import AutoPiEntity, AutoPiVehicleEntity
 from .position_sensors import create_position_sensors
+from .types import AutoPiConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: AutoPiConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up AutoPi sensors from a config entry."""
-    data = hass.data[DOMAIN][config_entry.entry_id]
-    coordinator: AutoPiDataUpdateCoordinator = data["coordinator"]
-    position_coordinator: AutoPiDataUpdateCoordinator = data["position_coordinator"]
-    trip_coordinator: AutoPiDataUpdateCoordinator | None = data.get("trip_coordinator")
-    all_coordinators = data["coordinators"]
+    runtime_data = config_entry.runtime_data
+    coordinator = runtime_data.coordinator
+    position_coordinator = runtime_data.position_coordinator
+    trip_coordinator = runtime_data.trip_coordinator
 
     _LOGGER.debug("Setting up AutoPi sensors for config entry %s", config_entry.entry_id)
 
@@ -94,7 +93,7 @@ async def async_setup_entry(
 
     # Add diagnostic sensors (these aggregate from all coordinators)
     # Use the fast coordinator for updates
-    entities.append(AutoPiUpdateDurationSensor(coordinator, all_coordinators))
+    entities.append(AutoPiUpdateDurationSensor(coordinator, runtime_data.coordinators))
 
     # Add individual vehicle sensors
     if coordinator.data:
@@ -205,10 +204,8 @@ async def async_setup_entry(
 
     @callback
     def _async_add_trip_sensors() -> None:
-        if (
-            trip_coordinator is None
-            or not trip_coordinator.last_update_success
-            or not trip_coordinator.is_endpoint_supported(ENDPOINT_KEY_TRIPS)
+        if not trip_coordinator.last_update_success or not trip_coordinator.is_endpoint_supported(
+            ENDPOINT_KEY_TRIPS
         ):
             return
         new_entities: list[SensorEntity] = []
@@ -228,9 +225,8 @@ async def async_setup_entry(
         if new_entities:
             async_add_entities(new_entities)
 
-    if trip_coordinator is not None:
-        config_entry.async_on_unload(trip_coordinator.async_add_listener(_async_add_trip_sensors))
-        _async_add_trip_sensors()
+    config_entry.async_on_unload(trip_coordinator.async_add_listener(_async_add_trip_sensors))
+    _async_add_trip_sensors()
 
 
 class AutoPiVehicleCountSensor(AutoPiEntity, SensorEntity):

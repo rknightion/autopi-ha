@@ -70,8 +70,8 @@ async def _set_up(hass: HomeAssistant, selected: list[str], minor_version: int) 
     return entry
 
 
-def _covered(hass: HomeAssistant, entry: MockConfigEntry) -> set[str]:
-    return set(hass.data[DOMAIN][entry.entry_id]["coordinator"].data)
+def _covered(entry: MockConfigEntry) -> set[str]:
+    return set(entry.runtime_data.coordinator.data)
 
 
 @pytest.mark.parametrize("minor_version", [0, 1])
@@ -88,11 +88,11 @@ async def test_upgrade_keeps_what_an_entry_covers(
 ) -> None:
     """An existing entry covers the same vehicles after the upgrade."""
     entry = await _set_up(hass, selected, minor_version)
-    assert _covered(hass, entry) == covered
+    assert _covered(entry) == covered
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert _covered(hass, entry) == covered
+    assert _covered(entry) == covered
 
 
 async def test_removing_the_last_selected_vehicle_covers_none(
@@ -100,16 +100,16 @@ async def test_removing_the_last_selected_vehicle_covers_none(
 ) -> None:
     """Losing the only selected vehicle never widens the entry."""
     entry = await _set_up(hass, [FIRST], 0)
-    assert _covered(hass, entry) == {FIRST}
+    assert _covered(entry) == {FIRST}
 
     client.get_vehicles.return_value = [_vehicle(SECOND, DEVICES[1])]
-    await hass.data[DOMAIN][entry.entry_id]["coordinator"].async_refresh()
+    await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
-    assert _covered(hass, entry) == set()
+    assert _covered(entry) == set()
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert _covered(hass, entry) == set()
+    assert _covered(entry) == set()
 
     # The other vehicle is still only offered, and confirming it adds just that one.
     client.get_vehicles.return_value = [
@@ -119,7 +119,7 @@ async def test_removing_the_last_selected_vehicle_covers_none(
     [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     await hass.config_entries.flow.async_configure(flow["flow_id"], {})
     await hass.async_block_till_done()
-    assert _covered(hass, entry) == {SECOND}
+    assert _covered(entry) == {SECOND}
 
 
 def _assert_no_ids_above_debug(caplog: pytest.LogCaptureFixture) -> None:
@@ -152,7 +152,7 @@ async def test_removal_and_fetch_failures_log_no_ids(
     entry = await _set_up(hass, [FIRST, SECOND], 0)
 
     client.get_vehicles.return_value = [unnamed]
-    await hass.data[DOMAIN][entry.entry_id]["coordinator"].async_refresh()
+    await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
 
     for expected in (

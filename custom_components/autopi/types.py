@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from homeassistant.config_entries import ConfigEntry
+
+if TYPE_CHECKING:
+    from .coordinator import (
+        AutoPiDataUpdateCoordinator,
+        AutoPiPositionCoordinator,
+        AutoPiTripCoordinator,
+    )
 
 
 def parse_api_datetime(value: str) -> datetime:
@@ -175,18 +182,25 @@ class AutoPiVehicle:
 CoordinatorData = dict[str, AutoPiVehicle]
 
 
-class AutoPiData:
-    """Data storage for the AutoPi integration."""
+@dataclass
+class AutoPiRuntimeData:
+    """Coordinators owned by a loaded AutoPi config entry."""
 
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        """Initialize AutoPi data.
+    coordinator: AutoPiDataUpdateCoordinator
+    position_coordinator: AutoPiPositionCoordinator
+    trip_coordinator: AutoPiTripCoordinator
 
-        Args:
-            config_entry: The config entry for this integration
-        """
-        self.config_entry = config_entry
-        self.vehicles: dict[str, AutoPiVehicle] = {}
-        self.last_update: datetime | None = None
+    @property
+    def coordinators(self) -> dict[str, AutoPiDataUpdateCoordinator]:
+        """Return coordinators by their diagnostic names, base first."""
+        return {
+            "base": self.coordinator,
+            "position": self.position_coordinator,
+            "trip": self.trip_coordinator,
+        }
+
+
+type AutoPiConfigEntry = ConfigEntry[AutoPiRuntimeData]
 
 
 class DataFieldLocation(TypedDict):

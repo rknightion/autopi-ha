@@ -8,8 +8,7 @@ from unittest.mock import Mock
 from homeassistant.core import HomeAssistant
 
 from custom_components.autopi.binary_sensor import async_setup_entry
-from custom_components.autopi.const import DOMAIN
-from custom_components.autopi.types import AutoPiVehicle, DataFieldValue
+from custom_components.autopi.types import AutoPiRuntimeData, AutoPiVehicle, DataFieldValue
 
 
 class TestBinarySensorSetup:
@@ -68,12 +67,7 @@ class TestBinarySensorSetup:
         position_coordinator.config_entry = mock_entry
         position_coordinator.is_endpoint_supported = Mock(return_value=True)
 
-        hass.data[DOMAIN] = {
-            mock_entry.entry_id: {
-                "coordinator": base_coordinator,
-                "position_coordinator": position_coordinator,
-            }
-        }
+        mock_entry.runtime_data = AutoPiRuntimeData(base_coordinator, position_coordinator, Mock())
 
         added_entities = []
 
@@ -106,12 +100,7 @@ class TestBinarySensorSetup:
         position_coordinator.config_entry = mock_entry
         position_coordinator.is_endpoint_supported = Mock(return_value=True)
 
-        hass.data[DOMAIN] = {
-            mock_entry.entry_id: {
-                "coordinator": base_coordinator,
-                "position_coordinator": position_coordinator,
-            }
-        }
+        mock_entry.runtime_data = AutoPiRuntimeData(base_coordinator, position_coordinator, Mock())
 
         await async_setup_entry(hass, mock_entry, mock_add_entities)
 
