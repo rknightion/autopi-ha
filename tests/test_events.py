@@ -43,6 +43,7 @@ def mock_coordinator(mock_vehicle):
     """Create a mock coordinator."""
     coordinator = MagicMock()
     coordinator.data = {"123": mock_vehicle}
+    coordinator.last_update_success = True
     coordinator.get_device_events = MagicMock(return_value=[])
     return coordinator
 
@@ -234,6 +235,7 @@ async def test_event_setup_skips_unsupported_endpoints(hass: HomeAssistant):
 
     coordinator = MagicMock()
     coordinator.data = {"123": vehicle}
+    coordinator.last_update_success = True
 
     def is_supported(endpoint_key, vehicle_id=None):
         if endpoint_key in {
@@ -260,3 +262,177 @@ async def test_event_setup_skips_unsupported_endpoints(hass: HomeAssistant):
     assert any(isinstance(e, AutoPiDtcEventEntity) for e in added_entities)
     assert not any(isinstance(e, AutoPiSimplifiedEventEntity) for e in added_entities)
     assert not any(isinstance(e, AutoPiRfidEventEntity) for e in added_entities)
+
+
+async def test_event_entity_tracks_devices_added_and_changed_after_setup(
+    hass: HomeAssistant, mock_coordinator
+):
+    """Test event entity picks up devices linked or changed after setup."""
+    vehicle_no_devices = AutoPiVehicle(
+        id=123,
+        name="Test Vehicle",
+        license_plate="ABC123",
+        vin="1234567890",
+        year=2022,
+        type="ICE",
+        battery_voltage=12,
+        devices=[],
+        make_id=1,
+        model_id=2,
+    )
+    mock_coordinator.data = {"123": vehicle_no_devices}
+    mock_coordinator.last_update_success = True
+
+    event_entity = AutoPiVehicleEvent(mock_coordinator, "123")
+    event_entity.hass = hass
+    event_entity._trigger_event = MagicMock()
+    event_entity.async_write_ha_state = MagicMock()
+    await event_entity.async_added_to_hass()
+
+    assert event_entity.available is False
+
+    # Events before any device is linked are ignored.
+    hass.bus.async_fire(
+        "autopi_device_event",
+        {
+            "device_id": "device1",
+            "vehicle_id": "123",
+            "timestamp": datetime.now().isoformat(),
+            "tag": "vehicle/battery/charging",
+            "area": "vehicle/battery",
+            "event_type": "charging",
+            "data": {},
+        },
+    )
+    await hass.async_block_till_done()
+    event_entity._trigger_event.assert_not_called()
+
+    # Later coordinator update links device1 to the vehicle.
+    vehicle_with_device1 = AutoPiVehicle(
+        id=123,
+        name="Test Vehicle",
+        license_plate="ABC123",
+        vin="1234567890",
+        year=2022,
+        type="ICE",
+        battery_voltage=12,
+        devices=["device1"],
+        make_id=1,
+        model_id=2,
+    )
+    mock_coordinator.data = {"123": vehicle_with_device1}
+
+    assert event_entity.available is True
+
+    first_ts = datetime.now().isoformat()
+    hass.bus.async_fire(
+        "autopi_device_event",
+        {
+            "device_id": "device1",
+            "vehicle_id": "123",
+            "timestamp": first_ts,
+            "tag": "vehicle/battery/charging",
+            "area": "vehicle/battery",
+            "event_type": "charging",
+            "data": {"level": 90},
+        },
+    )
+    await hass.async_block_till_done()
+    assert event_entity._trigger_event.call_count == 1
+    event_entity._trigger_event.assert_called_with(
+        "charging",
+        {
+            "device_id": "device1",
+            "timestamp": first_ts,
+            "tag": "vehicle/battery/charging",
+            "area": "vehicle/battery",
+            "data": {"level": 90},
+            "original_event_type": "charging",
+        },
+    )
+
+    # Later coordinator update replaces device1 with device2.
+    vehicle_with_device2 = AutoPiVehicle(
+        id=123,
+        name="Test Vehicle",
+        license_plate="ABC123",
+        vin="1234567890",
+        year=2022,
+        type="ICE",
+        battery_voltage=12,
+        devices=["device2"],
+        make_id=1,
+        model_id=2,
+    )
+    mock_coordinator.data = {"123": vehicle_with_device2}
+
+    device2_event = AutoPiEvent(
+        timestamp=datetime.now(),
+        tag="vehicle/engine/start",
+        area="vehicle/engine",
+        event_type="start",
+        data={},
+        device_id="device2",
+    )
+    mock_coordinator.get_device_events.side_effect = lambda did: (
+        [device2_event] if did == "device2" else []
+    )
+
+    # Events from the old device1 are ignored; events from device2 are handled.
+    hass.bus.async_fire(
+        "autopi_device_event",
+        {
+            "device_id": "device1",
+            "vehicle_id": "123",
+            "timestamp": datetime.now().isoformat(),
+            "tag": "vehicle/battery/charging",
+            "area": "vehicle/battery",
+            "event_type": "charging",
+            "data": {},
+        },
+    )
+    await hass.async_block_till_done()
+    assert event_entity._trigger_event.call_count == 1
+
+    second_ts = datetime.now().isoformat()
+    hass.bus.async_fire(
+        "autopi_device_event",
+        {
+            "device_id": "device2",
+            "vehicle_id": "123",
+            "timestamp": second_ts,
+            "tag": "vehicle/engine/start",
+            "area": "vehicle/engine",
+            "event_type": "start",
+            "data": {},
+        },
+    )
+    await hass.async_block_till_done()
+    assert event_entity._trigger_event.call_count == 2
+    event_entity._trigger_event.assert_called_with(
+        "start",
+        {
+            "device_id": "device2",
+            "timestamp": second_ts,
+            "tag": "vehicle/engine/start",
+            "area": "vehicle/engine",
+            "data": {},
+            "original_event_type": "start",
+        },
+    )
+    attrs = event_entity.extra_state_attributes
+    assert [e["device_id"] for e in attrs["recent_events"]] == ["device2"]
+
+
+async def test_event_entity_unavailable_on_failed_coordinator_update(mock_coordinator):
+    """Test event entity is unavailable when the last coordinator update failed."""
+    mock_coordinator.last_update_success = True
+    event_entity = AutoPiVehicleEvent(mock_coordinator, "123")
+
+    assert event_entity.available is True
+
+    mock_coordinator.last_update_success = False
+    assert event_entity.available is False
+
+    mock_coordinator.last_update_success = True
+    assert event_entity.available is True

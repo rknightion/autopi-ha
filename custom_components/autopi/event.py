@@ -43,9 +43,6 @@ class AutoPiVehicleEvent(AutoPiVehicleEntity, EventEntity):
         super().__init__(coordinator, vehicle_id, "events")
         self._attr_translation_key = "vehicle_events"
 
-        # Get all device IDs for this vehicle
-        self._device_ids = self.vehicle.devices if self.vehicle else []
-
         # Event types this entity will handle
         # Include all possible AutoPi event types based on API analysis
         self._attr_event_types = [
@@ -79,9 +76,15 @@ class AutoPiVehicleEvent(AutoPiVehicleEntity, EventEntity):
         return "Events"
 
     @property
+    def _device_ids(self) -> list[str]:
+        """Return the current device IDs for this vehicle."""
+        vehicle = self.vehicle
+        return vehicle.devices if vehicle else []
+
+    @property
     def available(self) -> bool:
         """Return if entity is available."""
-        return self.vehicle is not None and len(self._device_ids) > 0
+        return super().available and len(self._device_ids) > 0
 
     async def async_added_to_hass(self) -> None:
         """When entity is added to hass."""
