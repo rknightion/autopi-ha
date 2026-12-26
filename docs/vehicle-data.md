@@ -74,8 +74,9 @@ integration loads. Total distance and average speed are calculated over all trip
 
 - If the initial position or trip update fails, the integration can still load its other entities.
   Position and trip entities appear after a successful update supplies their data, without a reload.
-- Entities become unavailable when the update they depend on fails or their vehicle is not in the
-  account.
+- Entities become unavailable when the update they depend on fails or their vehicle is absent from
+  the update. A missing vehicle's device and entities can also be removed; see
+  [Vehicles removed from AutoPi](configuration.md#vehicles-removed-from-autopi).
 - A telemetry sensor whose field stops arriving keeps its last value for up to 30 minutes after
   that value was updated, then becomes unavailable. An auto-zero sensor follows the same rule.
 
