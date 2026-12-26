@@ -81,27 +81,6 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
     def native_value(self) -> Any:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the sensor value."""
         try:
-            # Check if auto-zero is enabled and this metric supports it
-            if self._field_id in AUTO_ZERO_METRICS:
-                auto_zero_enabled = self.coordinator.config_entry.options.get(
-                    CONF_AUTO_ZERO_ENABLED, False
-                )
-
-                if auto_zero_enabled:
-                    auto_zero_manager = get_auto_zero_manager()
-
-                    # Special handling: If metric is already marked as zeroed in storage
-                    # but we haven't fetched data yet, return 0 immediately
-                    if auto_zero_manager.is_metric_zeroed(self._vehicle_id, self._field_id):
-                        field_data = self._get_field_data()
-                        if field_data is None:
-                            _LOGGER.debug(
-                                "Sensor %s for vehicle %s is marked as zeroed and no data available, returning 0",
-                                self._attr_name,
-                                self._vehicle_id,
-                            )
-                            return 0
-
             field_data = self._get_field_data()
 
             if field_data is not None:
@@ -149,6 +128,9 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
 
                 return field_data.last_value
 
+            if self._has_zero_fallback():
+                return 0
+
             # If we have a last known value and it's within timeout, return it
             if (
                 self._last_known_value is not None
@@ -181,6 +163,14 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
             )
             return None
 
+    def _has_zero_fallback(self) -> bool:
+        """Return whether either store marks this sensor as zeroed."""
+        return self._restored_zeroed or (
+            self._field_id in AUTO_ZERO_METRICS
+            and bool(self.coordinator.config_entry.options.get(CONF_AUTO_ZERO_ENABLED, False))
+            and get_auto_zero_manager().is_metric_zeroed(self._vehicle_id, self._field_id)
+        )
+
     @property
     def available(self) -> bool:
         """Return if entity is available."""
@@ -188,7 +178,7 @@ class AutoPiDataFieldSensorBase(AutoPiVehicleEntity, SensorEntity):
         if not super().available:
             return False
 
-        if self._get_field_data() is not None or self._restored_zeroed:
+        if self._get_field_data() is not None or self._has_zero_fallback():
             return True
 
         # Check if we have stale data within timeout
@@ -340,9 +330,6 @@ class AutoPiAutoZeroDataFieldSensor(AutoPiDataFieldSensorBase, RestoreEntity):
         try:
             # Get the value from parent implementation (which handles auto-zero)
             value = super().native_value
-
-            if value is None and self._restored_zeroed:
-                return 0
 
             # Do not fall back to a restored reading after sampling telemetry.
             if (
