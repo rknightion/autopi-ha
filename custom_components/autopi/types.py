@@ -37,14 +37,6 @@ class VehicleData(TypedDict):
     battery_nominal_voltage: int
 
 
-class VehicleProfileResponse(TypedDict):
-    """TypedDict for vehicle profile API response."""
-
-    count: int
-    results: list[VehicleData]
-    page_size: int
-
-
 class LocationData(TypedDict):
     """TypedDict for location data."""
 

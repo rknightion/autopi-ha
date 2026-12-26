@@ -107,7 +107,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._total_api_calls = 0
         self._failed_api_calls = 0
         self._last_update_duration: float | None = None
-        self._last_api_call_time: float | None = None
 
         # Fleet-wide data
         self._fleet_alerts: list[FleetAlert] = []
@@ -140,7 +139,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._event_histogram_counts: dict[str, dict[str, dict[str, int]]] = {}
 
         # Simplified events per vehicle
-        self._simplified_events: dict[str, SimplifiedEvent] = {}
         self._last_simplified_event_ids: dict[str, str] = {}
 
         # RFID events
@@ -590,16 +588,13 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                             vehicle.id, page_hits=1, ordering="-ts"
                         )
                         if simplified_events:
-                            latest = simplified_events[0]
-                            self._simplified_events[vehicle_id] = latest
-                            self._process_new_simplified_event(vehicle_id, latest)
+                            self._process_new_simplified_event(vehicle_id, simplified_events[0])
                     except AutoPiAPIError as err:
                         self._failed_api_calls += 1
                         if err.status_code == 404:
                             self._record_unsupported_endpoint(
                                 ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id
                             )
-                            self._simplified_events.pop(vehicle_id, None)
                             self._last_simplified_event_ids.pop(vehicle_id, None)
                         else:
                             _LOGGER.warning(
@@ -658,7 +653,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
-            self._last_api_call_time = self.hass.loop.time()
 
             _LOGGER.debug(
                 "Base coordinator update #%d completed successfully in %.2fs (next update in %s)",
@@ -693,34 +687,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             _LOGGER.exception("Unexpected error fetching AutoPi data")
             raise UpdateFailed(f"Unexpected error: {err}") from err
 
-    async def async_refresh_with_selected_vehicles(self, selected_vehicles: list[str]) -> None:
-        """Update selected vehicles and refresh data.
-
-        Args:
-            selected_vehicles: List of vehicle IDs to monitor
-        """
-        _LOGGER.debug(
-            "Updating selected vehicles from %s to %s",
-            self._selected_vehicles,
-            selected_vehicles,
-        )
-
-        # Update selected vehicles
-        old_selected = self._selected_vehicles
-        self._selected_vehicles = set(selected_vehicles)
-
-        # Remove deselected vehicles from discovered set so they can be re-discovered
-        deselected = (old_selected or set()) - self._selected_vehicles
-        if deselected:
-            self._discovered_vehicles -= deselected
-            _LOGGER.debug(
-                "Removed %d deselected vehicles from discovered set: %s",
-                len(deselected),
-                deselected,
-            )
-
-        await self.async_refresh()
-
     def get_vehicle_count(self) -> int:
         """Get the total number of vehicles.
 
@@ -728,27 +694,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             Number of vehicles
         """
         return len(self.data) if self.data else 0
-
-    def get_vehicle(self, vehicle_id: str) -> AutoPiVehicle | None:
-        """Get a specific vehicle by ID.
-
-        Args:
-            vehicle_id: The vehicle ID
-
-        Returns:
-            AutoPiVehicle object or None if not found
-        """
-        return self.data.get(vehicle_id) if self.data else None
-
-    @property
-    def api_call_count(self) -> int:
-        """Get the total number of API calls made."""
-        return self._total_api_calls
-
-    @property
-    def failed_api_call_count(self) -> int:
-        """Get the number of failed API calls."""
-        return self._failed_api_calls
 
     @property
     def success_rate(self) -> float:
@@ -974,11 +919,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         return total_24h, total_7d
 
-    @property
-    def device_events(self) -> dict[str, list[AutoPiEvent]]:
-        """Get device events."""
-        return self._device_events
-
     def get_device_events(self, device_id: str) -> list[AutoPiEvent]:
         """Get events for a specific device.
 
@@ -1069,12 +1009,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "end_tag": session.end_tag,
         }
 
-    def get_vehicle_dtc_entries(self, vehicle_id: str) -> list[DtcEntry]:
-        """Return DTC entries for a vehicle."""
-        if not self.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id):
-            return []
-        return self._vehicle_dtcs.get(vehicle_id, [])
-
     def get_vehicle_dtc_count(self, vehicle_id: str) -> int | None:
         """Return DTC count for a vehicle."""
         if not (
@@ -1123,12 +1057,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if not tag_data:
             return None
         return tag_data.get(window)
-
-    def get_simplified_event(self, vehicle_id: str) -> SimplifiedEvent | None:
-        """Return latest simplified event for a vehicle."""
-        if not self.is_endpoint_supported(ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id):
-            return None
-        return self._simplified_events.get(vehicle_id)
 
     def get_last_communication(self, vehicle_id: str) -> datetime | None:
         """Return last communication timestamp for a vehicle."""
@@ -1629,7 +1557,6 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
 
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
-            self._last_api_call_time = self.hass.loop.time()
 
             _LOGGER.debug(
                 "Successfully updated data with %d fields for %d vehicles in %.2fs (update #%d, %.1f%% success rate)",
@@ -1860,7 +1787,6 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
 
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
-            self._last_api_call_time = self.hass.loop.time()
 
             _LOGGER.debug(
                 "Successfully updated trip data for %d vehicles with %d total trips in %.2fs",

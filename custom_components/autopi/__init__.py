@@ -362,15 +362,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> b
         _LOGGER.debug("Successfully unloaded AutoPi integration for entry %s", entry.entry_id)
 
     return unload_ok
-
-
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload config entry.
-
-    Args:
-        hass: Home Assistant instance
-        entry: Configuration entry to reload
-    """
-    _LOGGER.debug("Reloading AutoPi integration for entry %s", entry.entry_id)
-    await async_unload_entry(hass, entry)
-    await async_setup_entry(hass, entry)

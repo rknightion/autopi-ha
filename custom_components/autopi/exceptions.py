@@ -44,11 +44,3 @@ class AutoPiRateLimitError(AutoPiAPIError):
 
 class AutoPiTimeoutError(AutoPiConnectionError):
     """Exception raised when request times out."""
-
-
-class AutoPiInvalidConfigError(AutoPiError):
-    """Exception raised when configuration is invalid."""
-
-
-class AutoPiNoDataError(AutoPiError):
-    """Exception raised when no data is available."""
