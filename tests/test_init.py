@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.autopi.const import DOMAIN
+from custom_components.autopi.const import CONF_UPDATE_INTERVAL_FAST, DOMAIN
 from custom_components.autopi.types import AutoPiVehicle, DataFieldValue
 
 
@@ -193,3 +193,35 @@ async def test_optional_coordinators_recover_without_reload(
     await hass.async_block_till_done()
     assert _entry_entities(hass, entry) == with_trips
     assert "Platform autopi does not generate unique IDs" not in caplog.text
+
+
+@pytest.mark.parametrize("optional_failure", [False, True], ids=["healthy", "recovering"])
+async def test_single_startup_poll_and_regular_refreshes(
+    hass: HomeAssistant, vehicle_client: Mock, optional_failure: bool
+) -> None:
+    """Poll once at setup, then keep all three coordinators on their normal interval."""
+    interval_minutes = 3
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"api_key": "test_key"},
+        options={CONF_UPDATE_INTERVAL_FAST: interval_minutes},
+    )
+    if optional_failure:
+        vehicle_client.get_most_recent_positions.side_effect = RuntimeError("position fetch failed")
+        vehicle_client.get_trips.side_effect = RuntimeError("trip fetch failed")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert vehicle_client.get_vehicles.await_count == 1, "Setup must fetch vehicles once"
+    vehicle_client.get_most_recent_positions.assert_awaited_once()
+    vehicle_client.get_trips.assert_awaited_once()
+
+    vehicle_client.get_most_recent_positions.side_effect = None
+    vehicle_client.get_trips.side_effect = None
+    async_fire_time_changed(hass, datetime.now(UTC) + timedelta(minutes=interval_minutes))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert vehicle_client.get_vehicles.await_count == 2
+    assert vehicle_client.get_most_recent_positions.await_count == 2
+    assert vehicle_client.get_trips.await_count == 2
