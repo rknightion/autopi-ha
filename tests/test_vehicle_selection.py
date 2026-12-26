@@ -7,9 +7,11 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.autopi.const import CONF_SELECTED_VEHICLES, DOMAIN
+from custom_components.autopi.const import CONF_DISCOVERY_ENABLED, CONF_SELECTED_VEHICLES, DOMAIN
 from custom_components.autopi.exceptions import AutoPiConnectionError
 from custom_components.autopi.types import AutoPiVehicle
 
@@ -120,6 +122,72 @@ async def test_removing_the_last_selected_vehicle_covers_none(
     await hass.config_entries.flow.async_configure(flow["flow_id"], {})
     await hass.async_block_till_done()
     assert _covered(entry) == {SECOND}
+
+
+@pytest.mark.parametrize("scoped", [False, True], ids=["all", "scoped"])
+async def test_returning_vehicle_restores_entities_once(
+    hass: HomeAssistant, client: Mock, scoped: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Restore all-vehicle entities automatically, or after scoped selection is confirmed."""
+    data: dict[str, str | list[str]] = {"api_key": "test_key"}
+    if scoped:
+        data[CONF_SELECTED_VEHICLES] = [FIRST, SECOND]
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=data, minor_version=2, options={CONF_DISCOVERY_ENABLED: scoped}
+    )
+    entry.add_to_hass(hass)
+    vehicles = client.get_vehicles.return_value
+    client.get_trips.return_value = (1, [])
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    identifier = (DOMAIN, f"vehicle_{FIRST}")
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+
+    def entity_ids() -> dict[str, str]:
+        return {
+            entity.unique_id: entity.entity_id
+            for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        }
+
+    before = entity_ids()
+    assert {
+        f"{prefix}{suffix}" for suffix in ("vehicle", "events", "tracker", "movement", "trip_count")
+    } <= before.keys()
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
+
+    client.get_vehicles.return_value = [vehicles[1]]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    without_first = {key: value for key, value in before.items() if not key.startswith(prefix)}
+    assert entity_ids() == without_first
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is None
+
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    if scoped:
+        assert entry.data[CONF_SELECTED_VEHICLES] == [SECOND]
+        assert entity_ids() == without_first
+        [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+        await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+        await hass.async_block_till_done()
+        assert entry.data[CONF_SELECTED_VEHICLES] == [SECOND, FIRST]
+    else:
+        assert CONF_SELECTED_VEHICLES not in entry.data
+        assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    assert entity_ids() == before, "Returning vehicle entities were not restored"
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
+    assert hass.states.get(before[f"{prefix}trip_count"]).state == "1"
+
+    for coordinator in entry.runtime_data.coordinators.values():
+        await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert entity_ids() == before
+    assert "does not generate unique IDs" not in caplog.text
 
 
 def _assert_no_ids_above_debug(caplog: pytest.LogCaptureFixture) -> None:
