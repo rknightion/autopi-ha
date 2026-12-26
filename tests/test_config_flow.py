@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
@@ -129,11 +131,11 @@ class TestConfigFlowUserStep:
         assert result["reason"] == "no_vehicles"
 
     async def test_api_error_shows_error(self, hass: HomeAssistant):
-        """Test that API error shows cannot_connect error."""
+        """Test that HTTP 500 server error shows service_unavailable error."""
         flow = AutoPiConfigFlow()
         flow.hass = hass
 
-        # Mock API error (non-200, non-401 status)
+        # Mock HTTP 500 server error
         with patch(
             "custom_components.autopi.config_flow.async_get_clientsession"
         ) as mock_session_getter:
@@ -148,8 +150,58 @@ class TestConfigFlowUserStep:
 
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "user"
-        # API errors result in "unknown" error
-        assert result["errors"] == {"base": "unknown"}
+        assert result["errors"] == {"base": "service_unavailable"}
+
+    @pytest.mark.parametrize(
+        ("status", "expected_error"),
+        [
+            (403, "insufficient_permissions"),
+            (429, "rate_limited"),
+            (500, "service_unavailable"),
+            (503, "service_unavailable"),
+            (404, "unknown"),
+        ],
+    )
+    async def test_http_error_mapping(self, hass: HomeAssistant, status: int, expected_error: str):
+        """Test HTTP status codes map to distinct user-facing errors."""
+        flow = AutoPiConfigFlow()
+        flow.hass = hass
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(status, text="Error")
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await flow.async_step_user(
+                {CONF_API_KEY: "test_key", CONF_BASE_URL: DEFAULT_BASE_URL}
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "user"
+        assert result["errors"] == {"base": expected_error}
+
+    async def test_timeout_error_shows_cannot_connect(self, hass: HomeAssistant):
+        """Test that request timeout shows cannot_connect error."""
+        flow = AutoPiConfigFlow()
+        flow.hass = hass
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_session.get = Mock(side_effect=TimeoutError("Timed out"))
+            mock_session_getter.return_value = mock_session
+
+            result = await flow.async_step_user(
+                {CONF_API_KEY: "test_key", CONF_BASE_URL: DEFAULT_BASE_URL}
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "user"
+        assert result["errors"] == {"base": "cannot_connect"}
 
     async def test_unexpected_error_shows_unknown_error(self, hass: HomeAssistant):
         """Test that unexpected errors show unknown error."""
@@ -361,6 +413,95 @@ class TestConfigFlowReauth:
         assert result["step_id"] == "reauth_confirm"
         assert result["errors"] == {"base": "invalid_auth"}
 
+    @pytest.mark.parametrize(
+        ("status", "expected_error"),
+        [
+            (403, "insufficient_permissions"),
+            (429, "rate_limited"),
+            (500, "service_unavailable"),
+            (503, "service_unavailable"),
+            (404, "unknown"),
+        ],
+    )
+    async def test_reauth_http_error_mapping(
+        self,
+        hass: HomeAssistant,
+        mock_config_entry_data,
+        status: int,
+        expected_error: str,
+    ):
+        """Test that reauth maps HTTP errors consistently with initial setup."""
+        entry = config_entries.ConfigEntry(
+            version=1,
+            minor_version=0,
+            domain=DOMAIN,
+            title="AutoPi",
+            data=mock_config_entry_data,
+            source=config_entries.SOURCE_USER,
+            entry_id="test_entry",
+            discovery_keys={},
+            options={},
+            subentries_data={},
+            unique_id="test_unique_id",
+        )
+        hass.config_entries._entries[entry.entry_id] = entry
+
+        flow = AutoPiConfigFlow()
+        flow.hass = hass
+        flow.context = {"entry_id": entry.entry_id}
+        await flow.async_step_reauth({"entry_id": entry.entry_id})
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(status, text="Error")
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await flow.async_step_reauth_confirm({CONF_API_KEY: "new_key"})
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "reauth_confirm"
+        assert result["errors"] == {"base": expected_error}
+
+    async def test_reauth_connection_error_shows_cannot_connect(
+        self, hass: HomeAssistant, mock_config_entry_data
+    ):
+        """Test that connection errors during reauth show cannot_connect."""
+        entry = config_entries.ConfigEntry(
+            version=1,
+            minor_version=0,
+            domain=DOMAIN,
+            title="AutoPi",
+            data=mock_config_entry_data,
+            source=config_entries.SOURCE_USER,
+            entry_id="test_entry",
+            discovery_keys={},
+            options={},
+            subentries_data={},
+            unique_id="test_unique_id",
+        )
+        hass.config_entries._entries[entry.entry_id] = entry
+
+        flow = AutoPiConfigFlow()
+        flow.hass = hass
+        flow.context = {"entry_id": entry.entry_id}
+        await flow.async_step_reauth({"entry_id": entry.entry_id})
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_session.get = Mock(side_effect=aiohttp.ClientError("Connection failed"))
+            mock_session_getter.return_value = mock_session
+
+            result = await flow.async_step_reauth_confirm({CONF_API_KEY: "new_key"})
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "reauth_confirm"
+        assert result["errors"] == {"base": "cannot_connect"}
+
 
 class TestConfigFlowDiscovery:
     """Test the discovery flow."""
@@ -487,3 +628,38 @@ async def test_discovery_confirm_keeps_an_all_vehicles_entry(hass: HomeAssistant
     assert result["reason"] == "vehicle_added"
     assert CONF_SELECTED_VEHICLES not in entry.data
     reload.assert_awaited_once_with(entry.entry_id)
+
+
+class TestFlowTranslations:
+    """Verify config/options flow error keys and recovery guidance across translations."""
+
+    def test_error_keys_and_recovery_guidance_match(self):
+        """Both strings.json and translations/en.json define consistent errors with guidance."""
+        integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
+        strings = json.loads((integration_dir / "strings.json").read_text())
+        en_translations = json.loads((integration_dir / "translations" / "en.json").read_text())
+
+        shared_error_keys = {
+            "cannot_connect",
+            "invalid_auth",
+            "insufficient_permissions",
+            "rate_limited",
+            "service_unavailable",
+            "unknown",
+        }
+        expected_config_errors = shared_error_keys | {"no_vehicles"}
+
+        for payload in (strings, en_translations):
+            assert set(payload["config"]["error"]) == expected_config_errors
+            assert set(payload["options"]["error"]) == shared_error_keys
+
+            for msg in payload["config"]["error"].values():
+                assert ". " in msg
+            for msg in payload["options"]["error"].values():
+                assert ". " in msg
+            assert ". " in payload["config"]["abort"]["no_vehicles"]
+
+        assert strings["config"]["error"] == en_translations["config"]["error"]
+        assert strings["options"]["error"] == en_translations["options"]["error"]
+        assert strings["config"]["abort"] == en_translations["config"]["abort"]
+        assert strings["options"]["abort"] == en_translations["options"]["abort"]
