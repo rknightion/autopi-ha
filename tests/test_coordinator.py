@@ -601,7 +601,9 @@ async def test_vehicle_refresh_removes_only_stale_devices(
     """A poll removes only this entry's missing vehicles and their entities."""
     kept = replace(mock_vehicle, id=789, name="Kept Vehicle", devices=[])
     mock_client.get_vehicles.return_value = [mock_vehicle, kept]
+    mock_client.get_data_fields.return_value = {}
     mock_client.get_trips = AsyncMock(return_value=(0, []))
+    mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
     data: dict[str, str | list[str]] = {"api_key": "test_key"}
     if select_vehicles:
         data[CONF_SELECTED_VEHICLES] = [str(mock_vehicle.id), str(kept.id)]
