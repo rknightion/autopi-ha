@@ -35,7 +35,7 @@ logger:
 
 - **`RESTORED`** - A previously zeroed metric was restored from storage
   - Shows the metric name, vehicle, and how long ago it was zeroed
-  
+
 - **`SKIPPED`** - A stored zero state was too old (24 hours or more) and not restored
   - Prevents ancient zero states from persisting forever
 
@@ -46,7 +46,7 @@ logger:
 
 - **`Sensor ... has value`** - Raw sensor data
   - Shows the value and `last_seen` time from the API
-  
+
 - **`[AUTO-ZERO EVAL]`** - Auto-zero manager evaluation
   - Shows the age of data vs. the 15-minute threshold
   - Shows whether the metric is currently zeroed
@@ -58,7 +58,7 @@ logger:
 
 - **`[AUTO-ZERO ACTION] ZEROING`** - Metric is being zeroed
   - Shows when data crosses the 15-minute threshold
-  
+
 - **`[AUTO-ZERO ACTION] UN-ZEROING`** - Metric is being restored
   - Shows when fresh data arrives (≤15 minutes old)
 

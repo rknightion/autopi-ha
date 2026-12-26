@@ -4,6 +4,7 @@
 import asyncio
 import json
 import logging
+import os
 from typing import Any
 
 import aiohttp
@@ -12,21 +13,24 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://api.autopi.io"
-API_KEY = "APIToken 8a19b2be2e24035904c9ecf28d21f7d67c2895ec"
-DEVICE_ID = "2024b19b-affe-4f6a-98e0-e2b6700c981c"
+API_KEY = os.environ.get("AUTOPI_API_KEY", "")
+DEVICE_ID = os.environ.get("AUTOPI_DEVICE_ID", "")
 PAGE_SIZE = 200
 
 
 async def fetch_events_page(session: aiohttp.ClientSession, page_num: int) -> dict[str, Any]:
     """Fetch a single page of events."""
+    if not API_KEY or not DEVICE_ID:
+        raise ValueError("Set AUTOPI_API_KEY and AUTOPI_DEVICE_ID environment variables")
     url = f"{BASE_URL}/logbook/events/"
     params = {
         "device_id": DEVICE_ID,
         "page_num": page_num,
         "page_hits": PAGE_SIZE,
     }
+    auth_header = API_KEY if API_KEY.startswith("APIToken ") else f"APIToken {API_KEY}"
     headers = {
-        "Authorization": API_KEY,
+        "Authorization": auth_header,
         "Accept": "application/json",
     }
 
