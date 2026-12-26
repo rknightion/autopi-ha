@@ -316,16 +316,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     _LOGGER.debug("AutoPi integration setup completed successfully for entry %s", entry.entry_id)
 
-    # Schedule first update for all coordinators after setup is complete
-    # This ensures the update cycle continues after the initial refresh
-    for coord_name, coord in coordinators.items():
-        if coord and coord.update_interval:
-            _LOGGER.debug(
-                "Requesting refresh for %s coordinator to ensure update cycle continues",
-                coord_name,
-            )
-            await coord.async_request_refresh()
-
     return True
 
 
