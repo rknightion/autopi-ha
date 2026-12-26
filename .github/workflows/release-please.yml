@@ -106,6 +106,9 @@ jobs:
           TAG_NAME="${NEEDS_RELEASE_PLEASE_OUTPUTS_TAG_NAME}"
 
           gh release view "${TAG_NAME}" --json body -q '.body' > release_body.txt
+          if grep -Fxq '## Installation' release_body.txt; then
+            exit 0
+          fi
 
           cat >> release_body.txt <<EOF
 
@@ -113,7 +116,7 @@ jobs:
 
           ## Installation
 
-          Download \`autopi.zip\` and extract to your Home Assistant \`custom_components\` directory.
+          Download \`autopi.zip\` and extract to your Home Assistant \`custom_components/autopi/\` directory.
 
           Or use HACS to install this integration.
           EOF
