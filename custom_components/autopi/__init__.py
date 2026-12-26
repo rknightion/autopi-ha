@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.util.hass_dict import HassKey
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -34,6 +35,9 @@ from .coordinator import (
 from .types import AutoPiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
+
+# Pending removals outlive a coordinator, but are not config or user selection.
+_REMOVED_VEHICLES: HassKey[dict[str, set[str]]] = HassKey("autopi_removed_vehicles")
 
 
 # Suppress verbose logging from third-party libraries
@@ -222,9 +226,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> bo
         entry.domain,
     )
 
+    removed_by_entry = hass.data.setdefault(_REMOVED_VEHICLES, {})
+    if entry.data.get(CONF_SELECTED_VEHICLES) is None:
+        removed_vehicle_ids = removed_by_entry.setdefault(entry.entry_id, set())
+    else:
+        removed_by_entry.pop(entry.entry_id, None)
+        removed_vehicle_ids = set()
+
     # Create the base coordinator for vehicle data
     _LOGGER.debug("Creating base vehicle data coordinator")
-    coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+    coordinator = AutoPiDataUpdateCoordinator(hass, entry, removed_vehicle_ids=removed_vehicle_ids)
 
     # Perform initial data fetch
     try:
@@ -289,8 +300,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> bo
         entry.options.get(CONF_UPDATE_INTERVAL_FAST, DEFAULT_UPDATE_INTERVAL_FAST_MINUTES),
     )
 
-    # Set up platforms
+    # Set up platforms. A pending vehicle already present at setup needs no extra reload.
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    removed_vehicle_ids.difference_update(coordinator.data)
 
     # Register update listener for options
     entry.async_on_unload(entry.add_update_listener(async_update_options))
@@ -362,3 +374,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> b
         _LOGGER.debug("Successfully unloaded AutoPi integration for entry %s", entry.entry_id)
 
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> None:
+    """Forget pending removals when Home Assistant deletes the config entry."""
+    if removed_by_entry := hass.data.get(_REMOVED_VEHICLES):
+        removed_by_entry.pop(entry.entry_id, None)

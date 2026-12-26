@@ -6,7 +6,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
@@ -88,12 +88,15 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self,
         hass: HomeAssistant,
         config_entry: ConfigEntry,
+        *,
+        removed_vehicle_ids: set[str] | None = None,
     ) -> None:
         """Initialize the coordinator.
 
         Args:
             hass: Home Assistant instance
             config_entry: Configuration entry for this integration
+            removed_vehicle_ids: Pending all-vehicle removals shared across entry reloads
         """
         self.config_entry = config_entry
         self._client: AutoPiClient | None = None
@@ -157,7 +160,9 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._all_vehicles: list[AutoPiVehicle] = []
         # Initialize discovered vehicles with already selected vehicles
         self._discovered_vehicles: set[str] = set(self._selected_vehicles or ())
-        self._removed_all_vehicle_ids: set[str] = set()
+        self._removed_all_vehicle_ids = (
+            removed_vehicle_ids if removed_vehicle_ids is not None else set()
+        )
         self._first_fetch_seen = False
 
         # Get configured interval from options or use default
@@ -661,7 +666,9 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self.update_interval,
             )
 
-            if returning := self._removed_all_vehicle_ids.intersection(data):
+            if self.config_entry.state is ConfigEntryState.LOADED and (
+                returning := self._removed_all_vehicle_ids.intersection(data)
+            ):
                 # Reload outside this refresh so every platform can register its entities again.
                 self._removed_all_vehicle_ids.difference_update(returning)
                 self._discovered_vehicles.update(returning)
