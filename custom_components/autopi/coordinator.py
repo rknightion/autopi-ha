@@ -157,6 +157,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._all_vehicles: list[AutoPiVehicle] = []
         # Initialize discovered vehicles with already selected vehicles
         self._discovered_vehicles: set[str] = set(self._selected_vehicles or ())
+        self._removed_all_vehicle_ids: set[str] = set()
         self._first_fetch_seen = False
 
         # Get configured interval from options or use default
@@ -660,6 +661,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self.update_interval,
             )
 
+            if returning := self._removed_all_vehicle_ids.intersection(data):
+                # Reload outside this refresh so every platform can register its entities again.
+                self._removed_all_vehicle_ids.difference_update(returning)
+                self._discovered_vehicles.update(returning)
+                self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
+
             return data
 
         except AutoPiAuthenticationError as err:
@@ -1102,8 +1109,10 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Get current selected vehicle IDs
         current_selected = self._selected_vehicles or set()
 
-        # Get all known vehicle IDs (selected + previously discovered)
-        known_vehicles = current_selected | self._discovered_vehicles
+        # Returning vehicles in all-vehicles entries do not need discovery confirmation.
+        known_vehicles = (
+            current_selected | self._discovered_vehicles | self._removed_all_vehicle_ids
+        )
 
         # Find new vehicles
         all_vehicle_ids = {str(v.id) for v in vehicles}
@@ -1192,14 +1201,17 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 device_registry.async_remove_device(device.id)
 
         self._discovered_vehicles -= removed_vehicle_ids
-        if selected is not None:
-            selected -= removed_vehicle_ids
-            updated_data = {**self.config_entry.data, CONF_SELECTED_VEHICLES: list(selected)}
-            self.hass.config_entries.async_update_entry(self.config_entry, data=updated_data)
-            _LOGGER.debug(
-                "Updated config entry to remove %d deleted vehicles",
-                len(removed_vehicle_ids),
-            )
+        if selected is None:
+            self._removed_all_vehicle_ids.update(removed_vehicle_ids)
+            return
+
+        selected -= removed_vehicle_ids
+        updated_data = {**self.config_entry.data, CONF_SELECTED_VEHICLES: list(selected)}
+        self.hass.config_entries.async_update_entry(self.config_entry, data=updated_data)
+        _LOGGER.debug(
+            "Updated config entry to remove %d deleted vehicles",
+            len(removed_vehicle_ids),
+        )
 
 
 class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
