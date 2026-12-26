@@ -73,7 +73,8 @@ loaded is offered.
 
 If a vehicle is missing from three consecutive non-empty vehicle lists returned by the API, the
 integration removes its device and entities. For an entry with a vehicle selection, it also drops
-the vehicle from the selection. An empty vehicle list is ignored and removes nothing.
+the vehicle from the selection. Automations and dashboards that use those entities can stop working.
+An empty vehicle list is ignored and removes nothing.
 
 If a vehicle is missing from only one or two refreshes and then returns, its device, entities and
 selection are kept.
@@ -81,6 +82,14 @@ selection are kept.
 If the last selected vehicle is removed, the entry then monitors no vehicles. It does not fall back
 to every vehicle. To add one again, confirm its discovery (with **Auto-discover New Vehicles** on,
 after a restart or reload if it was offered before), or delete the integration and set it up again.
+
+For an entry that covers every vehicle, check before upgrading that AutoPi lists every vehicle you
+expect. When a non-empty API response omits a vehicle, the integration removes its device and
+entities, so automations and dashboards that use them can stop working. An empty response leaves
+those devices in place. If a removed vehicle returns while Home Assistant is running, the integration
+reloads and restores its entities without discovery confirmation, even if the integration was
+reloaded while it was absent. If Home Assistant restarted while the vehicle was absent, reload the
+integration after it returns, or confirm its discovery if **Auto-discover New Vehicles** is on.
 
 On upgrade, existing selections are preserved automatically. An entry that was already widened to
 every vehicle by an earlier release still covers every vehicle. To narrow it, delete the integration
