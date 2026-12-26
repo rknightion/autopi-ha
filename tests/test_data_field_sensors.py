@@ -18,7 +18,7 @@ from homeassistant.const import (
 from homeassistant.core import State
 
 from custom_components.autopi.auto_zero import AutoZeroManager
-from custom_components.autopi.const import DATA_FIELD_TIMEOUT_MINUTES
+from custom_components.autopi.const import CONF_AUTO_ZERO_ENABLED, DATA_FIELD_TIMEOUT_MINUTES
 from custom_components.autopi.data_field_sensors import (
     AmbientTemperatureSensor,
     AutoPiDataFieldSensor,
@@ -547,19 +547,53 @@ async def test_zeroed_state_is_restored_from_the_published_attribute(
     """What a zeroed sensor publishes is what it restores from after a restart."""
     mock_vehicle.data_fields = {}
     mock_coordinator.data = {"123": mock_vehicle}
-    mock_coordinator.config_entry.options = {}
+    mock_coordinator.last_update_success = True
+    mock_coordinator.config_entry.options = {CONF_AUTO_ZERO_ENABLED: True}
     manager = AutoZeroManager()
     manager._zeroed_metrics[("123", "std.fuel_used_gps.value")] = datetime.now(UTC)
 
     with patch(
         "custom_components.autopi.data_field_sensors.get_auto_zero_manager",
         return_value=manager,
-    ):
+    ) as get_manager:
         published = FuelUsedGPSSensor(mock_coordinator, "123").extra_state_attributes
+        # Only Home Assistant's state survives this restart, not the manager's state.
+        get_manager.return_value = AutoZeroManager()
         restarted = FuelUsedGPSSensor(mock_coordinator, "123")
         restarted.async_get_last_state = AsyncMock(
             return_value=State("sensor.fuel_used", "0", published)
         )
         await restarted.async_added_to_hass()
 
+        assert restarted.available is True
         assert restarted.native_value == 0
+        assert restarted.extra_state_attributes["auto_zero_active"] is True
+
+        mock_coordinator.last_update_success = False
+        assert restarted.available is False
+        mock_coordinator.last_update_success = True
+
+        reading = create_data_field("std.fuel_used_gps", "value", 3.5)
+        mock_vehicle.data_fields = {reading.field_id: reading}
+        assert restarted.available is True
+        assert restarted.native_value == 3.5
+        assert restarted.extra_state_attributes["auto_zero_active"] is False
+
+        mock_vehicle.data_fields = {}
+        with patch("custom_components.autopi.data_field_sensors.datetime") as clock:
+            clock.now.return_value = reading.last_update + timedelta(days=7)
+            assert restarted.available is False
+            assert restarted.native_value is None
+
+
+async def test_nonzero_state_does_not_make_sensor_available(mock_coordinator, mock_vehicle):
+    """An ordinary restored reading must not make missing telemetry available."""
+    mock_coordinator.data = {"123": mock_vehicle}
+    mock_coordinator.last_update_success = True
+    mock_coordinator.config_entry.options = {CONF_AUTO_ZERO_ENABLED: True}
+    restarted = FuelUsedGPSSensor(mock_coordinator, "123")
+    restarted.async_get_last_state = AsyncMock(return_value=State("sensor.fuel_used", "3.5"))
+
+    await restarted.async_added_to_hass()
+
+    assert restarted.available is False
