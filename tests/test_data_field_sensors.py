@@ -586,6 +586,59 @@ async def test_zeroed_state_is_restored_from_the_published_attribute(
             assert restarted.native_value is None
 
 
+async def test_zeroed_state_is_restored_from_manager_storage(
+    hass, hass_storage, mock_coordinator, mock_vehicle
+):
+    """Publish the stored zero until fresh telemetry replaces it."""
+    mock_coordinator.data = {"123": mock_vehicle}
+    mock_coordinator.last_update_success = True
+    mock_coordinator.config_entry.options = {CONF_AUTO_ZERO_ENABLED: True}
+    zeroed_at = datetime.now(UTC).isoformat()
+    hass_storage["autopi_auto_zero"] = {
+        "version": 1,
+        "data": {
+            "zeroed_metrics": [
+                {"vehicle_id": vehicle, "field_id": field, "zeroed_at": zeroed_at}
+                for vehicle, field in (
+                    ("123", "std.fuel_used_gps.value"),
+                    ("456", "std.fuel_used_gps.value"),
+                    ("123", "obd.rpm.value"),
+                )
+            ]
+        },
+    }
+    manager = AutoZeroManager()
+    await manager.async_initialize(hass)
+
+    with patch(
+        "custom_components.autopi.data_field_sensors.get_auto_zero_manager",
+        return_value=manager,
+    ):
+        restarted = FuelUsedGPSSensor(mock_coordinator, "123")
+        restarted.async_get_last_state = AsyncMock(return_value=State("sensor.fuel_used", "7.5"))
+        await restarted.async_added_to_hass()
+
+        assert restarted.native_value == 0
+        assert restarted.available is True
+
+        mock_coordinator.config_entry.options = {CONF_AUTO_ZERO_ENABLED: False}
+        assert restarted.available is False
+        mock_coordinator.config_entry.options = {CONF_AUTO_ZERO_ENABLED: True}
+
+        reading = create_data_field("std.fuel_used_gps", "value", 3.5)
+        mock_vehicle.data_fields = {reading.field_id: reading}
+        assert restarted.available is True
+        assert restarted.native_value == 3.5
+        assert restarted.extra_state_attributes["auto_zero_active"] is False
+        await hass.async_block_till_done()
+
+        mock_vehicle.data_fields = {}
+        with patch("custom_components.autopi.data_field_sensors.datetime") as clock:
+            clock.now.return_value = reading.last_update + timedelta(days=7)
+            assert restarted.available is False
+            assert restarted.native_value is None
+
+
 async def test_nonzero_state_does_not_make_sensor_available(mock_coordinator, mock_vehicle):
     """An ordinary restored reading must not make missing telemetry available."""
     mock_coordinator.data = {"123": mock_vehicle}
