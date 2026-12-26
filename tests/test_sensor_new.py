@@ -7,7 +7,6 @@ from unittest.mock import Mock
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.autopi.const import DOMAIN
 from custom_components.autopi.coordinator import (
     ENDPOINT_KEY_CHARGING_SESSIONS,
     ENDPOINT_KEY_EVENTS_HISTOGRAM,
@@ -33,6 +32,7 @@ from custom_components.autopi.sensor import (
     async_setup_entry,
 )
 from custom_components.autopi.types import (
+    AutoPiRuntimeData,
     AutoPiTrip,
     AutoPiVehicle,
     DataFieldValue,
@@ -392,24 +392,11 @@ class TestAsyncSetupEntry:
             str(mock_vehicle.id): vehicle_with_position,
         }
 
-        mock_trip_coordinator = None
-
-        # Setup hass data
-        hass.data[DOMAIN] = {
-            "test_entry": {
-                "coordinator": mock_coordinator,
-                "position_coordinator": mock_position_coordinator,
-                "trip_coordinator": mock_trip_coordinator,
-                "coordinators": {
-                    "coordinator": mock_coordinator,
-                    "position_coordinator": mock_position_coordinator,
-                },
-            }
-        }
-
-        # Create mock config entry
         mock_entry = Mock()
         mock_entry.entry_id = "test_entry"
+        mock_entry.runtime_data = AutoPiRuntimeData(
+            mock_coordinator, mock_position_coordinator, Mock(data={})
+        )
 
         # Mock entity callback
         added_entities = []
@@ -442,21 +429,11 @@ class TestAsyncSetupEntry:
         mock_position_coordinator.data = {}
         mock_position_coordinator.is_endpoint_supported = Mock(return_value=True)
 
-        # Setup hass data
-        hass.data[DOMAIN] = {
-            "test_entry": {
-                "coordinator": mock_coordinator,
-                "position_coordinator": mock_position_coordinator,
-                "trip_coordinator": None,
-                "coordinators": {
-                    "coordinator": mock_coordinator,
-                    "position_coordinator": mock_position_coordinator,
-                },
-            }
-        }
-
         mock_entry = Mock()
         mock_entry.entry_id = "test_entry"
+        mock_entry.runtime_data = AutoPiRuntimeData(
+            mock_coordinator, mock_position_coordinator, Mock(data={})
+        )
 
         added_entities = []
 
@@ -497,20 +474,11 @@ class TestAsyncSetupEntry:
 
         mock_position_coordinator.is_endpoint_supported = Mock(side_effect=position_supported)
 
-        hass.data[DOMAIN] = {
-            "test_entry": {
-                "coordinator": mock_coordinator,
-                "position_coordinator": mock_position_coordinator,
-                "trip_coordinator": None,
-                "coordinators": {
-                    "coordinator": mock_coordinator,
-                    "position_coordinator": mock_position_coordinator,
-                },
-            }
-        }
-
         mock_entry = Mock()
         mock_entry.entry_id = "test_entry"
+        mock_entry.runtime_data = AutoPiRuntimeData(
+            mock_coordinator, mock_position_coordinator, Mock(data={})
+        )
 
         added_entities = []
 

@@ -6,7 +6,6 @@ from unittest.mock import MagicMock
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.autopi.const import DOMAIN
 from custom_components.autopi.coordinator import (
     ENDPOINT_KEY_OBD_DTCS,
     ENDPOINT_KEY_RFID_EVENTS,
@@ -19,7 +18,7 @@ from custom_components.autopi.event import (
     AutoPiVehicleEvent,
     async_setup_entry,
 )
-from custom_components.autopi.types import AutoPiEvent, AutoPiVehicle
+from custom_components.autopi.types import AutoPiEvent, AutoPiRuntimeData, AutoPiVehicle
 
 
 @pytest.fixture
@@ -248,7 +247,7 @@ async def test_event_setup_skips_unsupported_endpoints(hass: HomeAssistant):
 
     coordinator.is_endpoint_supported = MagicMock(side_effect=is_supported)
 
-    hass.data[DOMAIN] = {mock_entry.entry_id: {"coordinator": coordinator}}
+    mock_entry.runtime_data = AutoPiRuntimeData(coordinator, MagicMock(), MagicMock())
 
     added_entities = []
 

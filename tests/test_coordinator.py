@@ -8,13 +8,15 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
 
-from custom_components.autopi.const import DOMAIN
+from custom_components.autopi.const import CONF_SELECTED_VEHICLES, DOMAIN
 from custom_components.autopi.coordinator import (
     AutoPiDataUpdateCoordinator,
     AutoPiPositionCoordinator,
@@ -36,19 +38,12 @@ def patch_autopi_dependencies(mock_client):
         ),
         patch("custom_components.autopi.coordinator.async_get_clientsession"),
         patch("custom_components.autopi.coordinator.dr.async_get") as mock_dr,
-        patch("custom_components.autopi.coordinator.er.async_get") as mock_er,
+        patch(
+            "custom_components.autopi.coordinator.dr.async_entries_for_config_entry",
+            return_value=[],
+        ),
     ):
-        # Mock device registry
-        mock_device_registry = Mock()
-        mock_device_registry.async_get_device.return_value = None
-        mock_device_registry.async_remove_device = Mock()
-        mock_dr.return_value = mock_device_registry
-        # Mock entity registry
-        mock_entity_registry = Mock()
-        mock_entity_registry.entities = Mock()
-        mock_entity_registry.entities.get_entries_for_device_id.return_value = []
-        mock_entity_registry.async_remove = Mock()
-        mock_er.return_value = mock_entity_registry
+        mock_dr.return_value.async_get_device_by_identifier.return_value = None
         yield
 
 
@@ -163,28 +158,7 @@ class TestAutoPiDataUpdateCoordinator:
         self, mock_hass, mock_config_entry, mock_client, mock_vehicle
     ):
         """Test successful data fetching."""
-        # Mock device and entity registries
-        mock_device_registry = Mock()
-        mock_device_registry.async_get_device = Mock(return_value=None)
-        mock_entity_registry = Mock()
-        mock_entity_registry.entities = Mock()
-        mock_entity_registry.entities.get_entries_for_device_id = Mock(return_value=[])
-
-        with (
-            patch(
-                "custom_components.autopi.coordinator.AutoPiClient",
-                return_value=mock_client,
-            ),
-            patch("custom_components.autopi.coordinator.async_get_clientsession"),
-            patch(
-                "custom_components.autopi.coordinator.dr.async_get",
-                return_value=mock_device_registry,
-            ),
-            patch(
-                "custom_components.autopi.coordinator.er.async_get",
-                return_value=mock_entity_registry,
-            ),
-        ):
+        with patch_autopi_dependencies(mock_client):
             mock_client.get_vehicles.return_value = [mock_vehicle]
             mock_client.get_fleet_alerts.return_value = (0, [])
             mock_client.get_device_events.return_value = []
@@ -200,28 +174,7 @@ class TestAutoPiDataUpdateCoordinator:
     @pytest.mark.asyncio
     async def test_fetch_data_filters_vehicles(self, mock_hass, mock_config_entry, mock_client):
         """Test that only selected vehicles are included."""
-        # Mock device and entity registries
-        mock_device_registry = Mock()
-        mock_device_registry.async_get_device = Mock(return_value=None)
-        mock_entity_registry = Mock()
-        mock_entity_registry.entities = Mock()
-        mock_entity_registry.entities.get_entries_for_device_id = Mock(return_value=[])
-
-        with (
-            patch(
-                "custom_components.autopi.coordinator.AutoPiClient",
-                return_value=mock_client,
-            ),
-            patch("custom_components.autopi.coordinator.async_get_clientsession"),
-            patch(
-                "custom_components.autopi.coordinator.dr.async_get",
-                return_value=mock_device_registry,
-            ),
-            patch(
-                "custom_components.autopi.coordinator.er.async_get",
-                return_value=mock_entity_registry,
-            ),
-        ):
+        with patch_autopi_dependencies(mock_client):
             vehicle1 = AutoPiVehicle(
                 id=123,
                 name="Vehicle 1",
@@ -635,3 +588,78 @@ async def test_all_vehicles_entry_offers_only_vehicles_without_entities(
         await coordinator._async_update_data()
 
     assert [call.kwargs["data"]["vehicle_id"] for call in init.await_args_list] == ["789"]
+
+
+@pytest.mark.parametrize(
+    ("select_vehicles", "empty_response"),
+    [(False, False), (False, True), (True, False)],
+    ids=["all-drop", "all-empty", "selected-drop"],
+)
+async def test_vehicle_refresh_removes_only_stale_devices(
+    hass, mock_client, mock_vehicle, select_vehicles, empty_response
+):
+    """A poll removes only this entry's missing vehicles and their entities."""
+    kept = replace(mock_vehicle, id=789, name="Kept Vehicle", devices=[])
+    mock_client.get_vehicles.return_value = [mock_vehicle, kept]
+    mock_client.get_data_fields.return_value = {}
+    mock_client.get_trips = AsyncMock(return_value=(0, []))
+    mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+    data: dict[str, str | list[str]] = {"api_key": "test_key"}
+    if select_vehicles:
+        data[CONF_SELECTED_VEHICLES] = [str(mock_vehicle.id), str(kept.id)]
+    entry = MockConfigEntry(domain=DOMAIN, data=data, minor_version=2)
+    entry.add_to_hass(hass)
+
+    devices = dr.async_get(hass)
+    entities = er.async_get(hass)
+    other_entry = MockConfigEntry(domain=DOMAIN)
+    other_entry.add_to_hass(hass)
+    identifier = (DOMAIN, f"vehicle_{mock_vehicle.id}")
+    other_device = devices.async_get_or_create(
+        config_entry_id=other_entry.entry_id, identifiers={identifier}
+    )
+    other_entity = entities.async_get_or_create(
+        "sensor", DOMAIN, "other_vehicle", config_entry=other_entry, device_id=other_device.id
+    )
+
+    with (
+        patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+        patch("custom_components.autopi.coordinator.async_get_clientsession"),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        stale = devices.async_get_device_by_identifier(identifier, entry.entry_id)
+        assert stale is not None
+        device_ids = {
+            device.id for device in dr.async_entries_for_config_entry(devices, entry.entry_id)
+        }
+        registered = er.async_entries_for_config_entry(entities, entry.entry_id)
+        stale_entities = {entity.entity_id for entity in registered if entity.device_id == stale.id}
+        assert stale_entities
+
+        mock_client.get_vehicles.return_value = [] if empty_response else [kept]
+        async_fire_time_changed(hass, datetime.now(UTC) + timedelta(minutes=1))
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert mock_client.get_vehicles.await_count >= 2
+
+    if empty_response:
+        assert devices.async_get(stale.id) is not None
+    else:
+        assert devices.async_get(stale.id) is None, "Missing vehicle device still registered"
+        device_ids.remove(stale.id)
+    assert {
+        device.id for device in dr.async_entries_for_config_entry(devices, entry.entry_id)
+    } == device_ids
+    assert {
+        entity.entity_id for entity in er.async_entries_for_config_entry(entities, entry.entry_id)
+    } == {
+        entity.entity_id
+        for entity in registered
+        if empty_response or entity.entity_id not in stale_entities
+    }
+    assert devices.async_get(other_device.id) is not None
+    assert entities.async_get(other_entity.entity_id) == other_entity
+    if select_vehicles:
+        assert entry.data[CONF_SELECTED_VEHICLES] == [str(kept.id)]
+    else:
+        assert CONF_SELECTED_VEHICLES not in entry.data

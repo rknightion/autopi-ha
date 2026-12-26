@@ -6,11 +6,10 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -89,12 +88,15 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self,
         hass: HomeAssistant,
         config_entry: ConfigEntry,
+        *,
+        removed_vehicle_ids: set[str] | None = None,
     ) -> None:
         """Initialize the coordinator.
 
         Args:
             hass: Home Assistant instance
             config_entry: Configuration entry for this integration
+            removed_vehicle_ids: Pending all-vehicle removals shared across entry reloads
         """
         self.config_entry = config_entry
         self._client: AutoPiClient | None = None
@@ -107,7 +109,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._total_api_calls = 0
         self._failed_api_calls = 0
         self._last_update_duration: float | None = None
-        self._last_api_call_time: float | None = None
 
         # Fleet-wide data
         self._fleet_alerts: list[FleetAlert] = []
@@ -140,7 +141,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._event_histogram_counts: dict[str, dict[str, dict[str, int]]] = {}
 
         # Simplified events per vehicle
-        self._simplified_events: dict[str, SimplifiedEvent] = {}
         self._last_simplified_event_ids: dict[str, str] = {}
 
         # RFID events
@@ -160,6 +160,9 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._all_vehicles: list[AutoPiVehicle] = []
         # Initialize discovered vehicles with already selected vehicles
         self._discovered_vehicles: set[str] = set(self._selected_vehicles or ())
+        self._removed_all_vehicle_ids = (
+            removed_vehicle_ids if removed_vehicle_ids is not None else set()
+        )
         self._first_fetch_seen = False
 
         # Get configured interval from options or use default
@@ -590,16 +593,13 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                             vehicle.id, page_hits=1, ordering="-ts"
                         )
                         if simplified_events:
-                            latest = simplified_events[0]
-                            self._simplified_events[vehicle_id] = latest
-                            self._process_new_simplified_event(vehicle_id, latest)
+                            self._process_new_simplified_event(vehicle_id, simplified_events[0])
                     except AutoPiAPIError as err:
                         self._failed_api_calls += 1
                         if err.status_code == 404:
                             self._record_unsupported_endpoint(
                                 ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id
                             )
-                            self._simplified_events.pop(vehicle_id, None)
                             self._last_simplified_event_ids.pop(vehicle_id, None)
                         else:
                             _LOGGER.warning(
@@ -658,7 +658,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
-            self._last_api_call_time = self.hass.loop.time()
 
             _LOGGER.debug(
                 "Base coordinator update #%d completed successfully in %.2fs (next update in %s)",
@@ -666,6 +665,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self._last_update_duration,
                 self.update_interval,
             )
+
+            if self.config_entry.state is ConfigEntryState.LOADED and (
+                returning := self._removed_all_vehicle_ids.intersection(data)
+            ):
+                # Reload outside this refresh so every platform can register its entities again.
+                self._removed_all_vehicle_ids.difference_update(returning)
+                self._discovered_vehicles.update(returning)
+                self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
             return data
 
@@ -693,34 +700,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             _LOGGER.exception("Unexpected error fetching AutoPi data")
             raise UpdateFailed(f"Unexpected error: {err}") from err
 
-    async def async_refresh_with_selected_vehicles(self, selected_vehicles: list[str]) -> None:
-        """Update selected vehicles and refresh data.
-
-        Args:
-            selected_vehicles: List of vehicle IDs to monitor
-        """
-        _LOGGER.debug(
-            "Updating selected vehicles from %s to %s",
-            self._selected_vehicles,
-            selected_vehicles,
-        )
-
-        # Update selected vehicles
-        old_selected = self._selected_vehicles
-        self._selected_vehicles = set(selected_vehicles)
-
-        # Remove deselected vehicles from discovered set so they can be re-discovered
-        deselected = (old_selected or set()) - self._selected_vehicles
-        if deselected:
-            self._discovered_vehicles -= deselected
-            _LOGGER.debug(
-                "Removed %d deselected vehicles from discovered set: %s",
-                len(deselected),
-                deselected,
-            )
-
-        await self.async_refresh()
-
     def get_vehicle_count(self) -> int:
         """Get the total number of vehicles.
 
@@ -728,27 +707,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             Number of vehicles
         """
         return len(self.data) if self.data else 0
-
-    def get_vehicle(self, vehicle_id: str) -> AutoPiVehicle | None:
-        """Get a specific vehicle by ID.
-
-        Args:
-            vehicle_id: The vehicle ID
-
-        Returns:
-            AutoPiVehicle object or None if not found
-        """
-        return self.data.get(vehicle_id) if self.data else None
-
-    @property
-    def api_call_count(self) -> int:
-        """Get the total number of API calls made."""
-        return self._total_api_calls
-
-    @property
-    def failed_api_call_count(self) -> int:
-        """Get the number of failed API calls."""
-        return self._failed_api_calls
 
     @property
     def success_rate(self) -> float:
@@ -974,11 +932,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         return total_24h, total_7d
 
-    @property
-    def device_events(self) -> dict[str, list[AutoPiEvent]]:
-        """Get device events."""
-        return self._device_events
-
     def get_device_events(self, device_id: str) -> list[AutoPiEvent]:
         """Get events for a specific device.
 
@@ -1069,12 +1022,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "end_tag": session.end_tag,
         }
 
-    def get_vehicle_dtc_entries(self, vehicle_id: str) -> list[DtcEntry]:
-        """Return DTC entries for a vehicle."""
-        if not self.is_endpoint_supported(ENDPOINT_KEY_OBD_DTCS, vehicle_id):
-            return []
-        return self._vehicle_dtcs.get(vehicle_id, [])
-
     def get_vehicle_dtc_count(self, vehicle_id: str) -> int | None:
         """Return DTC count for a vehicle."""
         if not (
@@ -1124,12 +1071,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return None
         return tag_data.get(window)
 
-    def get_simplified_event(self, vehicle_id: str) -> SimplifiedEvent | None:
-        """Return latest simplified event for a vehicle."""
-        if not self.is_endpoint_supported(ENDPOINT_KEY_SIMPLIFIED_EVENTS, vehicle_id):
-            return None
-        return self._simplified_events.get(vehicle_id)
-
     def get_last_communication(self, vehicle_id: str) -> datetime | None:
         """Return last communication timestamp for a vehicle."""
         if not self.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS):
@@ -1175,8 +1116,10 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Get current selected vehicle IDs
         current_selected = self._selected_vehicles or set()
 
-        # Get all known vehicle IDs (selected + previously discovered)
-        known_vehicles = current_selected | self._discovered_vehicles
+        # Returning vehicles in all-vehicles entries do not need discovery confirmation.
+        known_vehicles = (
+            current_selected | self._discovered_vehicles | self._removed_all_vehicle_ids
+        )
 
         # Find new vehicles
         all_vehicle_ids = {str(v.id) for v in vehicles}
@@ -1233,79 +1176,49 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Args:
             vehicles: List of all vehicles from the API
         """
-        # An entry that covers every vehicle has no selection to prune.
         selected = self._selected_vehicles
+        entry_id = self.config_entry.entry_id
         if selected is None:
+            # An empty response is not enough evidence to remove every device.
+            if not vehicles:
+                return
+            devices = dr.async_entries_for_config_entry(dr.async_get(self.hass), entry_id)
+            known_vehicle_ids = {
+                identifier.removeprefix("vehicle_")
+                for device in devices
+                for domain, identifier in device.identifiers
+                if domain == DOMAIN and identifier.startswith("vehicle_")
+            }
+        else:
+            known_vehicle_ids = selected
+
+        removed_vehicle_ids = known_vehicle_ids - {str(vehicle.id) for vehicle in vehicles}
+        if not removed_vehicle_ids:
             return
 
-        # Get all vehicle IDs from API
-        current_api_vehicle_ids = {str(v.id) for v in vehicles}
-
-        # Find vehicles that are selected but no longer exist in API
-        removed_vehicle_ids = selected - current_api_vehicle_ids
-
-        if removed_vehicle_ids:
-            _LOGGER.warning(
-                "Found %d vehicles that no longer exist in API",
-                len(removed_vehicle_ids),
+        _LOGGER.warning("Found %d vehicles that no longer exist in API", len(removed_vehicle_ids))
+        device_registry = dr.async_get(self.hass)
+        for vehicle_id in removed_vehicle_ids:
+            device = device_registry.async_get_device_by_identifier(
+                (DOMAIN, f"vehicle_{vehicle_id}"), entry_id
             )
+            if device is not None:
+                _LOGGER.debug("Removing device %s for vehicle %s", device.name, vehicle_id)
+                # Home Assistant removes the device's entities on the registry event.
+                device_registry.async_remove_device(device.id)
 
-            # Get device registry
-            device_registry = dr.async_get(self.hass)
+        self._discovered_vehicles -= removed_vehicle_ids
+        if selected is None:
+            self._removed_all_vehicle_ids.update(removed_vehicle_ids)
+            return
 
-            # Get entity registry
-            entity_registry = er.async_get(self.hass)
-
-            for vehicle_id in removed_vehicle_ids:
-                _LOGGER.debug(
-                    "Removing vehicle %s from selected vehicles as it no longer exists in API",
-                    vehicle_id,
-                )
-
-                # Remove the device and all its entities
-                device_entry = device_registry.async_get_device(
-                    identifiers={(DOMAIN, f"vehicle_{vehicle_id}")}
-                )
-
-                if device_entry:
-                    _LOGGER.debug(
-                        "Removing device %s for vehicle %s",
-                        device_entry.name,
-                        vehicle_id,
-                    )
-
-                    # Remove all entities associated with this device
-                    entities = entity_registry.entities.get_entries_for_device_id(
-                        device_entry.id, include_disabled_entities=True
-                    )
-                    for entity in entities:
-                        _LOGGER.debug(
-                            "Removing entity %s for vehicle %s",
-                            entity.entity_id,
-                            vehicle_id,
-                        )
-                        entity_registry.async_remove(entity.entity_id)
-
-                    # Remove the device
-                    device_registry.async_remove_device(device_entry.id)
-
-            # Update selected vehicles to remove the deleted ones
-            selected -= removed_vehicle_ids
-
-            # Also remove from discovered vehicles
-            self._discovered_vehicles -= removed_vehicle_ids
-
-            # Update config entry with new selected vehicles
-            updated_data = {
-                **self.config_entry.data,
-                CONF_SELECTED_VEHICLES: list(selected),
-            }
-            self.hass.config_entries.async_update_entry(self.config_entry, data=updated_data)
-
-            _LOGGER.debug(
-                "Updated config entry to remove %d deleted vehicles",
-                len(removed_vehicle_ids),
-            )
+        selected -= removed_vehicle_ids
+        updated_data = {**self.config_entry.data, CONF_SELECTED_VEHICLES: list(selected)}
+        self.hass.config_entries.async_update_entry(self.config_entry, data=updated_data)
+        _LOGGER.debug(
+            "Updated config entry to remove %d deleted vehicles",
+            len(removed_vehicle_ids),
+        )
 
 
 class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
@@ -1629,7 +1542,6 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
 
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
-            self._last_api_call_time = self.hass.loop.time()
 
             _LOGGER.debug(
                 "Successfully updated data with %d fields for %d vehicles in %.2fs (update #%d, %.1f%% success rate)",
@@ -1860,7 +1772,6 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
 
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
-            self._last_api_call_time = self.hass.loop.time()
 
             _LOGGER.debug(
                 "Successfully updated trip data for %d vehicles with %d total trips in %.2fs",

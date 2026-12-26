@@ -5,29 +5,24 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.components.device_tracker import SourceType
-from homeassistant.components.device_tracker.config_entry import TrackerEntity
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import (
-    DOMAIN,
-)
 from .coordinator import AutoPiDataUpdateCoordinator
 from .entities.base import AutoPiVehicleEntity
+from .types import AutoPiConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: AutoPiConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up AutoPi device tracker from a config entry."""
-    data = hass.data[DOMAIN][config_entry.entry_id]
-    position_coordinator: AutoPiDataUpdateCoordinator = data["position_coordinator"]
+    position_coordinator = config_entry.runtime_data.position_coordinator
 
     registered: set[str] = set()
 
@@ -72,7 +67,7 @@ class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):
         return SourceType.GPS
 
     @property
-    def latitude(self) -> float | None:
+    def latitude(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return latitude value of the device."""
         if self.vehicle and self.vehicle.data_fields:
             loc_field = self.vehicle.data_fields.get("track.pos.loc")
@@ -84,7 +79,7 @@ class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):
         return None
 
     @property
-    def longitude(self) -> float | None:
+    def longitude(self) -> float | None:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return longitude value of the device."""
         if self.vehicle and self.vehicle.data_fields:
             loc_field = self.vehicle.data_fields.get("track.pos.loc")
@@ -96,7 +91,7 @@ class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):
         return None
 
     @property
-    def location_accuracy(self) -> int:
+    def location_accuracy(self) -> int:  # ty: ignore[incompatible-property-override] - Keep this HA property uncached.
         """Return the location accuracy of the device.
 
         Value in meters.

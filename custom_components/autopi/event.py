@@ -6,7 +6,6 @@ import logging
 from typing import Any
 
 from homeassistant.components.event import EventEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -19,6 +18,7 @@ from .coordinator import (
     AutoPiDataUpdateCoordinator,
 )
 from .entities.base import AutoPiVehicleEntity
+from .types import AutoPiConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -328,7 +328,7 @@ class AutoPiRfidEventEntity(AutoPiVehicleEntity, EventEntity):
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: AutoPiConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up AutoPi event entities from config entry.
@@ -340,10 +340,7 @@ async def async_setup_entry(
     """
     _LOGGER.debug("Setting up AutoPi event entities")
 
-    # Get the coordinator from hass data
-    coordinator: AutoPiDataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id][
-        "coordinator"
-    ]
+    coordinator = config_entry.runtime_data.coordinator
 
     # Create event entities for each vehicle
     entities: list[EventEntity] = []

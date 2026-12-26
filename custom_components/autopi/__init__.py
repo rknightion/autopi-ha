@@ -7,12 +7,13 @@ from typing import TYPE_CHECKING
 
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.util.hass_dict import HassKey
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-    from .types import AutoPiVehicle
+    from .types import AutoPiConfigEntry, AutoPiVehicle
 
 from .auto_zero import get_auto_zero_manager
 from .const import (
@@ -24,7 +25,6 @@ from .const import (
     CONF_UPDATE_INTERVAL_FAST,
     DEFAULT_BASE_URL,
     DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
-    DOMAIN,
     PLATFORMS,
 )
 from .coordinator import (
@@ -32,8 +32,12 @@ from .coordinator import (
     AutoPiPositionCoordinator,
     AutoPiTripCoordinator,
 )
+from .types import AutoPiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
+
+# Pending removals outlive a coordinator, but are not config or user selection.
+_REMOVED_VEHICLES: HassKey[dict[str, set[str]]] = HassKey("autopi_removed_vehicles")
 
 
 # Suppress verbose logging from third-party libraries
@@ -101,8 +105,6 @@ def _format_unsupported_endpoints_summary(
     unsupported_per_vehicle: dict[str, set[str]] = {}
 
     for coordinator in coordinators:
-        if coordinator is None:
-            continue
         global_endpoints, per_vehicle = coordinator.get_unsupported_endpoints()
         unsupported_global.update(global_endpoints)
         for vehicle_id, vehicle_endpoints in per_vehicle.items():
@@ -202,7 +204,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> bool:
     """Set up AutoPi from a config entry.
 
     Args:
@@ -224,13 +226,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.domain,
     )
 
-    # Create coordinators dictionary
-    coordinators = {}
+    removed_by_entry = hass.data.setdefault(_REMOVED_VEHICLES, {})
+    if entry.data.get(CONF_SELECTED_VEHICLES) is None:
+        removed_vehicle_ids = removed_by_entry.setdefault(entry.entry_id, set())
+    else:
+        removed_by_entry.pop(entry.entry_id, None)
+        removed_vehicle_ids = set()
 
     # Create the base coordinator for vehicle data
     _LOGGER.debug("Creating base vehicle data coordinator")
-    coordinator = AutoPiDataUpdateCoordinator(hass, entry)
-    coordinators["base"] = coordinator
+    coordinator = AutoPiDataUpdateCoordinator(hass, entry, removed_vehicle_ids=removed_vehicle_ids)
 
     # Perform initial data fetch
     try:
@@ -247,7 +252,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Create position coordinator (independent of base coordinator)
     _LOGGER.debug("Creating position data coordinator")
     position_coordinator = AutoPiPositionCoordinator(hass, entry, coordinator)
-    coordinators["position"] = position_coordinator
 
     # Optional data must not put the whole entry into setup retry.
     _LOGGER.debug("Performing initial position data fetch")
@@ -256,27 +260,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Create trip coordinator
     _LOGGER.debug("Creating trip data coordinator")
     trip_coordinator = AutoPiTripCoordinator(hass, entry, coordinator)
-    coordinators["trip"] = trip_coordinator
 
     _LOGGER.debug("Performing initial trip data fetch")
     await trip_coordinator.async_refresh()
 
-    _log_startup_summary(
-        entry,
-        coordinator,
-        [coordinator, position_coordinator, trip_coordinator],
-    )
+    runtime_data = AutoPiRuntimeData(coordinator, position_coordinator, trip_coordinator)
+    coordinators = runtime_data.coordinators
+    _log_startup_summary(entry, coordinator, list(coordinators.values()))
 
     # Log coordinator status
     _LOGGER.debug("Coordinator setup complete")
     for coord_name, coord in coordinators.items():
-        if coord:
-            _LOGGER.debug(
-                "Coordinator %s: interval=%s, last_update_success=%s",
-                coord_name,
-                coord.update_interval,
-                coord.last_update_success,
-            )
+        _LOGGER.debug(
+            "Coordinator %s: interval=%s, last_update_success=%s",
+            coord_name,
+            coord.update_interval,
+            coord.last_update_success,
+        )
 
     # Initialize auto-zero manager with storage
     _LOGGER.debug("[AUTO-ZERO INIT] Initializing auto-zero manager")
@@ -293,23 +293,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.options,
     )
 
-    # Store coordinators
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = {
-        "coordinators": coordinators,
-        # Keep these for backward compatibility
-        "coordinator": coordinator,
-        "position_coordinator": position_coordinator,
-        "trip_coordinator": trip_coordinator,
-    }
+    entry.runtime_data = runtime_data
 
     _LOGGER.debug(
         "Successfully set up AutoPi integration with update interval: %d min",
         entry.options.get(CONF_UPDATE_INTERVAL_FAST, DEFAULT_UPDATE_INTERVAL_FAST_MINUTES),
     )
 
-    # Set up platforms
+    # Set up platforms. A pending vehicle already present at setup needs no extra reload.
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    removed_vehicle_ids.difference_update(coordinator.data)
 
     # Register update listener for options
     entry.async_on_unload(entry.add_update_listener(async_update_options))
@@ -319,7 +312,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def async_update_options(hass: HomeAssistant, entry: AutoPiConfigEntry) -> None:
     """Update options.
 
     Args:
@@ -328,8 +321,7 @@ async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     _LOGGER.debug("Updating options for entry %s", entry.entry_id)
 
-    # Get the data
-    data = hass.data[DOMAIN][entry.entry_id]
+    coordinators = entry.runtime_data.coordinators
 
     # Check if any intervals have changed
     intervals_changed = False
@@ -340,21 +332,20 @@ async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
     )
 
     # Check all coordinators for interval changes
-    for coord_name, coordinator in data.get("coordinators", {}).items():
-        if coordinator:
-            current_interval_minutes = (
-                coordinator.update_interval.total_seconds() / 60
-                if coordinator.update_interval
-                else DEFAULT_UPDATE_INTERVAL_FAST_MINUTES
+    for coord_name, coordinator in coordinators.items():
+        current_interval_minutes = (
+            coordinator.update_interval.total_seconds() / 60
+            if coordinator.update_interval
+            else DEFAULT_UPDATE_INTERVAL_FAST_MINUTES
+        )
+        if new_fast_interval != current_interval_minutes:
+            intervals_changed = True
+            _LOGGER.debug(
+                "Update interval for %s changed from %d to %d minutes",
+                coord_name,
+                current_interval_minutes,
+                new_fast_interval,
             )
-            if new_fast_interval != current_interval_minutes:
-                intervals_changed = True
-                _LOGGER.debug(
-                    "Update interval for %s changed from %d to %d minutes",
-                    coord_name,
-                    current_interval_minutes,
-                    new_fast_interval,
-                )
 
     if intervals_changed:
         _LOGGER.warning("Update interval change requires integration reload to take effect")
@@ -362,11 +353,11 @@ async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await hass.config_entries.async_reload(entry.entry_id)
     else:
         # Just trigger a refresh on all coordinators
-        for coord in data.get("coordinators", {}).values():
+        for coord in coordinators.values():
             await coord.async_request_refresh()
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> bool:
     """Unload a config entry.
 
     Args:
@@ -380,21 +371,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Unload platforms
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        # Remove coordinators
-        hass.data[DOMAIN].pop(entry.entry_id)
-
         _LOGGER.debug("Successfully unloaded AutoPi integration for entry %s", entry.entry_id)
 
     return unload_ok
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload config entry.
-
-    Args:
-        hass: Home Assistant instance
-        entry: Configuration entry to reload
-    """
-    _LOGGER.debug("Reloading AutoPi integration for entry %s", entry.entry_id)
-    await async_unload_entry(hass, entry)
-    await async_setup_entry(hass, entry)
+async def async_remove_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> None:
+    """Forget pending removals when Home Assistant deletes the config entry."""
+    if removed_by_entry := hass.data.get(_REMOVED_VEHICLES):
+        removed_by_entry.pop(entry.entry_id, None)

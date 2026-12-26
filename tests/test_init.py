@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.autopi.const import CONF_UPDATE_INTERVAL_FAST, DOMAIN
+from custom_components.autopi.const import CONF_DISCOVERY_ENABLED, CONF_UPDATE_INTERVAL_FAST, DOMAIN
 from custom_components.autopi.types import AutoPiVehicle, DataFieldValue
 
 
@@ -74,13 +74,10 @@ async def test_setup_entry(hass: HomeAssistant) -> None:
             result = await async_setup_entry(hass, mock_entry)
             assert result is True
 
-            # Verify the coordinator was created and stored
-            assert mock_entry.entry_id in hass.data[DOMAIN]
-            data = hass.data[DOMAIN][mock_entry.entry_id]
-            assert "coordinator" in data
-            assert "position_coordinator" in data
-            assert "coordinators" in data
-            assert data["coordinator"] == mock_coordinator
+            # Verify the coordinators were created and stored on the entry.
+            assert mock_entry.runtime_data.coordinator is mock_coordinator
+            assert mock_entry.runtime_data.position_coordinator is mock_position_coordinator
+            assert mock_entry.runtime_data.trip_coordinator is mock_trip_coordinator
 
 
 @pytest.fixture
@@ -165,9 +162,10 @@ async def test_optional_coordinators_recover_without_reload(
             "std.ignition.value": 1,
         }.items()
     }
-    coordinators = hass.data[DOMAIN][entry.entry_id]["coordinators"]
-    await coordinators["position"].async_refresh()
-    await coordinators["trip"].async_refresh()
+    position = entry.runtime_data.position_coordinator
+    trip = entry.runtime_data.trip_coordinator
+    await position.async_refresh()
+    await trip.async_refresh()
     await hass.async_block_till_done()
 
     recovered = _entry_entities(hass, entry)
@@ -176,7 +174,7 @@ async def test_optional_coordinators_recover_without_reload(
 
     # A successful poll with no trips is not the last chance to add trip entities.
     vehicle_client.get_trips.return_value = (1, [])
-    await coordinators["trip"].async_refresh()
+    await trip.async_refresh()
     await hass.async_block_till_done()
     with_trips = _entry_entities(hass, entry)
     assert all(f"{prefix}{suffix}" in with_trips for suffix in trip_suffixes)
@@ -188,8 +186,8 @@ async def test_optional_coordinators_recover_without_reload(
     )
     assert all(with_trips[key].entity_id == entity.entity_id for key, entity in before.items())
 
-    await coordinators["position"].async_refresh()
-    await coordinators["trip"].async_refresh()
+    await position.async_refresh()
+    await trip.async_refresh()
     await hass.async_block_till_done()
     assert _entry_entities(hass, entry) == with_trips
     assert "Platform autopi does not generate unique IDs" not in caplog.text
@@ -222,6 +220,35 @@ async def test_single_startup_poll_and_regular_refreshes(
     async_fire_time_changed(hass, datetime.now(UTC) + timedelta(minutes=interval_minutes))
     await hass.async_block_till_done(wait_background_tasks=True)
 
+    assert vehicle_client.get_vehicles.await_count == 2
+    assert vehicle_client.get_most_recent_positions.await_count == 2
+    assert vehicle_client.get_trips.await_count == 2
+
+
+@pytest.mark.parametrize("interval_changed", [False, True], ids=["refresh", "reload"])
+async def test_options_update_refreshes_or_reloads(
+    hass: HomeAssistant, vehicle_client: Mock, interval_changed: bool
+) -> None:
+    """Refresh every coordinator, reloading only when the polling interval changes."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"api_key": "test_key"},
+        options={CONF_UPDATE_INTERVAL_FAST: 3},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    runtime_data = entry.runtime_data
+
+    interval = 5 if interval_changed else 3
+    hass.config_entries.async_update_entry(
+        entry,
+        options={CONF_UPDATE_INTERVAL_FAST: interval, CONF_DISCOVERY_ENABLED: False},
+    )
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.runtime_data is not runtime_data) == interval_changed
     assert vehicle_client.get_vehicles.await_count == 2
     assert vehicle_client.get_most_recent_positions.await_count == 2
     assert vehicle_client.get_trips.await_count == 2

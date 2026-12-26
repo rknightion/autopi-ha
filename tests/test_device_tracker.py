@@ -9,6 +9,7 @@ from homeassistant.components.device_tracker import SourceType
 
 from custom_components.autopi.device_tracker import AutoPiDeviceTracker
 from custom_components.autopi.types import (
+    AutoPiRuntimeData,
     AutoPiVehicle,
     DataFieldValue,
     VehiclePosition,
@@ -215,13 +216,7 @@ class TestDeviceTrackerSetup:
             "456": vehicle2,
         }
 
-        hass.data = {
-            "autopi": {
-                "test_entry": {
-                    "position_coordinator": mock_coordinator,
-                }
-            }
-        }
+        config_entry.runtime_data = AutoPiRuntimeData(Mock(), mock_coordinator, Mock())
 
         # Call setup
         await async_setup_entry(hass, config_entry, async_add_entities)
