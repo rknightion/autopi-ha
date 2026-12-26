@@ -190,6 +190,54 @@ async def test_returning_vehicle_restores_entities_once(
     assert "does not generate unique IDs" not in caplog.text
 
 
+@pytest.mark.parametrize("scoped", [False, True], ids=["all", "scoped"])
+async def test_returning_vehicle_after_entry_reload(
+    hass: HomeAssistant, client: Mock, scoped: bool
+) -> None:
+    """Reloading while a vehicle is absent does not change how it can return."""
+    entry = await _set_up(hass, [FIRST, SECOND] if scoped else [], 1)
+    vehicles = client.get_vehicles.return_value
+    registry = er.async_get(hass)
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+
+    def vehicle_entities() -> dict[str, str]:
+        return {
+            entity.unique_id: entity.entity_id
+            for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+            if entity.unique_id.startswith(prefix)
+        }
+
+    before = vehicle_entities()
+    assert f"{prefix}vehicle" in before
+    client.get_vehicles.return_value = [vehicles[1]]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not vehicle_entities()
+
+    saved_data = dict(entry.data)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not vehicle_entities()
+    assert dict(entry.data) == saved_data
+
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    if scoped:
+        assert not vehicle_entities()
+        assert entry.data[CONF_SELECTED_VEHICLES] == [SECOND]
+        [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+        await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+        await hass.async_block_till_done()
+        assert entry.data[CONF_SELECTED_VEHICLES] == [SECOND, FIRST]
+    else:
+        assert vehicle_entities() == before, "Returning vehicle stayed missing after entry reload"
+        assert dict(entry.data) == saved_data
+        assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    assert vehicle_entities() == before
+
+
 def _assert_no_ids_above_debug(caplog: pytest.LogCaptureFixture) -> None:
     """Check our log lines, leaving out the documented startup summary."""
     summary = ("AutoPi startup:", "AutoPi discovery:", "AutoPi optional endpoints")
