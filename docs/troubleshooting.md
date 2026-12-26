@@ -10,8 +10,9 @@ reader: operator
 If nothing here matches what you are seeing, check the [FAQ](faq.md), search
 [existing GitHub issues](https://github.com/rknightion/autopi-ha/issues), or
 [file a bug report](https://github.com/rknightion/autopi-ha/issues/new) with your Home Assistant
-version, the integration version, and the relevant log lines (see
-[Reading the logs](#reading-the-logs) below).
+version, the integration version, and a redacted diagnostics download (see
+[Downloading diagnostics](#downloading-diagnostics) below). If you still need request-level detail,
+see [Reading the logs](#reading-the-logs).
 
 ## Setup and config flow
 
@@ -164,6 +165,24 @@ is tried again at the next update. If it happens often:
 3. Note the trade-off with [Auto-Zero Metrics](auto-zero-metrics.md): a short interval is what
    auto-zero needs, and is also what drives up call volume - see
    [API Optimization](api-optimization.md) for the interval trade-offs.
+
+## Downloading diagnostics
+
+Download the integration's redacted diagnostics JSON before turning on manual debug logging - it
+captures support state from memory without making AutoPi API calls or exposing location data.
+
+1. In Home Assistant, go to **Settings → Devices & Services** and select **AutoPi**.
+2. Open the menu on the integration entry and select **Download diagnostics**.
+
+The downloaded file includes allowlisted integration options, polling health per coordinator (such
+as update intervals, last update success, API call counts, and failure counts), disabled optional
+endpoint keys, vehicle and device counts, and reported telemetry field names with value types and
+sensor-mapping flags. It omits your API token, custom base URL, vehicle IDs, device UUIDs, VINs,
+licence plates, GPS coordinates, addresses, emails, and raw sensor values.
+
+Use this file first when reporting missing sensors, unsupported endpoints, or polling failures.
+Only enable manual debug logging below when you need request paths or live tracebacks that the
+summary does not show.
 
 ## Reading the logs
 
