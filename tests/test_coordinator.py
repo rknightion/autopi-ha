@@ -18,14 +18,21 @@ from pytest_homeassistant.common import (
 
 from custom_components.autopi.const import CONF_SELECTED_VEHICLES, DOMAIN
 from custom_components.autopi.coordinator import (
+    ENDPOINT_KEY_MOST_RECENT_POSITIONS,
+    ENDPOINT_KEY_RECENT_STATS,
+    ENDPOINT_KEY_TRIPS,
     AutoPiDataUpdateCoordinator,
     AutoPiPositionCoordinator,
+    AutoPiTripCoordinator,
 )
+from custom_components.autopi.data_field_sensors import AutoPiDataFieldSensor
 from custom_components.autopi.exceptions import (
+    AutoPiAPIError,
     AutoPiAuthenticationError,
     AutoPiConnectionError,
+    AutoPiTimeoutError,
 )
-from custom_components.autopi.types import AutoPiVehicle, DataFieldValue
+from custom_components.autopi.types import AutoPiTrip, AutoPiVehicle, DataFieldValue
 
 
 @contextmanager
@@ -663,3 +670,587 @@ async def test_vehicle_refresh_removes_only_stale_devices(
         assert entry.data[CONF_SELECTED_VEHICLES] == [str(kept.id)]
     else:
         assert CONF_SELECTED_VEHICLES not in entry.data
+
+
+def _make_trip_payload(
+    trip_id: str, vehicle_id: int, distance_km: float, duration: str = "00:30:00"
+) -> dict[str, object]:
+    """Build a synthetic TripData payload for coordinator tests."""
+    return {
+        "id": trip_id,
+        "start_time_utc": "2026-01-01T10:00:00Z",
+        "end_time_utc": "2026-01-01T10:30:00Z",
+        "start_position_lat": "51.1",
+        "start_position_lng": "-1.1",
+        "start_position_display": None,
+        "end_position_lat": "51.2",
+        "end_position_lng": "-1.2",
+        "end_position_display": None,
+        "vehicle": vehicle_id,
+        "duration": duration,
+        "distanceKm": distance_km,
+        "tag": "",
+        "last_recalc": "2026-01-01T10:31:00Z",
+        "state": "COMPLETED",
+    }
+
+
+def _make_trip(
+    trip_id: str, vehicle_id: int, distance_km: float, duration_seconds: int = 1800
+) -> AutoPiTrip:
+    """Build a synthetic AutoPiTrip object."""
+    return AutoPiTrip(
+        trip_id=trip_id,
+        start_time=datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
+        end_time=datetime(2026, 1, 1, 10, 30, tzinfo=UTC),
+        start_lat=51.1,
+        start_lng=-1.1,
+        start_address=None,
+        end_lat=51.2,
+        end_lng=-1.2,
+        end_address=None,
+        vehicle_id=vehicle_id,
+        duration_seconds=duration_seconds,
+        distance_km=distance_km,
+        state="COMPLETED",
+    )
+
+
+_TRANSIENT_ERRORS = [
+    pytest.param(AutoPiAPIError("Server error", status_code=500), id="api-500"),
+    pytest.param(AutoPiConnectionError("Connection lost"), id="connection"),
+    pytest.param(AutoPiTimeoutError("Request timed out"), id="timeout"),
+]
+
+
+class TestAutoPiTripCoordinatorFailures:
+    """Regression tests for issue #760 trip coordinator failure handling."""
+
+    @pytest.mark.parametrize("error", _TRANSIENT_ERRORS)
+    async def test_trip_failure_retains_last_values_and_updates_unaffected_vehicle(
+        self, hass, mock_client, mock_vehicle, error
+    ):
+        """A transient error for one vehicle keeps its trip totals while others update."""
+        second_vehicle = replace(mock_vehicle, id=456, name="Second Vehicle", devices=["device2"])
+        mock_client.get_vehicles.return_value = [mock_vehicle, second_vehicle]
+        mock_client.get_data_fields.return_value = {}
+
+        trip_v1_initial = _make_trip("trip-v1-1", mock_vehicle.id, 42.5, 1800)
+        trip_v1_recovered = _make_trip("trip-v1-2", mock_vehicle.id, 13.0, 900)
+        trip_v2_initial = _make_trip("trip-v2-1", second_vehicle.id, 10.0, 600)
+        trip_v2_updated = _make_trip("trip-v2-2", second_vehicle.id, 8.0, 600)
+
+        fail_v1 = False
+        recovered_v1 = False
+
+        async def get_trips(vehicle_id, device_id=None, page_size=1, page=1):
+            if vehicle_id == mock_vehicle.id:
+                if fail_v1:
+                    raise error
+                if recovered_v1:
+                    return (6, [trip_v1_recovered])
+                return (5, [trip_v1_initial])
+            if fail_v1:
+                return (3, [trip_v2_updated])
+            return (2, [trip_v2_initial])
+
+        async def get_trips_page(vehicle_id, device_id=None, limit=500, offset=0):
+            if vehicle_id == mock_vehicle.id:
+                if recovered_v1:
+                    return {
+                        "count": 2,
+                        "results": [
+                            _make_trip_payload("trip-v1-1", vehicle_id, 42.5),
+                            _make_trip_payload("trip-v1-2", vehicle_id, 13.0, "00:15:00"),
+                        ],
+                    }
+                return {"count": 1, "results": [_make_trip_payload("trip-v1-1", vehicle_id, 42.5)]}
+            if fail_v1:
+                return {
+                    "count": 2,
+                    "results": [
+                        _make_trip_payload("trip-v2-1", vehicle_id, 10.0, "00:10:00"),
+                        _make_trip_payload("trip-v2-2", vehicle_id, 8.0, "00:10:00"),
+                    ],
+                }
+            return {
+                "count": 1,
+                "results": [_make_trip_payload("trip-v2-1", vehicle_id, 10.0, "00:10:00")],
+            }
+
+        mock_client.get_trips = AsyncMock(side_effect=get_trips)
+        mock_client.get_trips_page = AsyncMock(side_effect=get_trips_page)
+
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            entities = er.async_get(hass)
+            by_unique = {
+                e.unique_id: e.entity_id
+                for e in er.async_entries_for_config_entry(entities, entry.entry_id)
+            }
+            v1_count_id = by_unique[f"{entry.entry_id}_vehicle_{mock_vehicle.id}_trip_count"]
+            v1_dist_id = by_unique[
+                f"{entry.entry_id}_vehicle_{mock_vehicle.id}_trip_distance_total"
+            ]
+            v2_count_id = by_unique[f"{entry.entry_id}_vehicle_{second_vehicle.id}_trip_count"]
+            v2_dist_id = by_unique[
+                f"{entry.entry_id}_vehicle_{second_vehicle.id}_trip_distance_total"
+            ]
+
+            assert hass.states.get(v1_count_id).state == "5"
+            assert hass.states.get(v1_dist_id).state == "42.5"
+            assert hass.states.get(v2_count_id).state == "2"
+            assert hass.states.get(v2_dist_id).state == "10.0"
+
+            # Vehicle 1 fails transiently while vehicle 2 updates.
+            fail_v1 = True
+            await entry.runtime_data.trip_coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+            assert entry.runtime_data.trip_coordinator.last_update_success is True
+            assert hass.states.get(v1_count_id).state == "5"
+            assert hass.states.get(v1_dist_id).state == "42.5"
+            assert hass.states.get(v2_count_id).state == "3"
+            assert hass.states.get(v2_dist_id).state == "18.0"
+
+            # Vehicle 1 recovers and publishes fresh values.
+            fail_v1 = False
+            recovered_v1 = True
+            await entry.runtime_data.trip_coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+            assert hass.states.get(v1_count_id).state == "6"
+            assert hass.states.get(v1_dist_id).state == "55.5"
+
+    async def test_trip_totals_failure_after_get_trips_success_retains_last_values(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """A failure while paginating trip totals does not reset lifetime distance to zero."""
+        second_vehicle = replace(mock_vehicle, id=456, name="Second Vehicle", devices=["device2"])
+        mock_client.get_vehicles.return_value = [mock_vehicle, second_vehicle]
+        mock_client.get_data_fields.return_value = {}
+
+        trip_v1_1 = _make_trip("trip-v1-1", mock_vehicle.id, 42.5, 1800)
+        trip_v1_2 = _make_trip("trip-v1-2", mock_vehicle.id, 13.0, 900)
+        trip_v2_1 = _make_trip("trip-v2-1", second_vehicle.id, 10.0, 600)
+
+        phase = "initial"
+
+        async def get_trips(vehicle_id, device_id=None, page_size=1, page=1):
+            if vehicle_id == mock_vehicle.id:
+                if phase == "initial":
+                    return (5, [trip_v1_1])
+                return (6, [trip_v1_2])
+            return (2, [trip_v2_1])
+
+        async def get_trips_page(vehicle_id, device_id=None, limit=500, offset=0):
+            if vehicle_id == mock_vehicle.id:
+                if phase == "totals_fail":
+                    raise AutoPiConnectionError("Pagination timed out")
+                if phase == "recovered":
+                    return {
+                        "count": 2,
+                        "results": [
+                            _make_trip_payload("trip-v1-1", vehicle_id, 42.5),
+                            _make_trip_payload("trip-v1-2", vehicle_id, 13.0, "00:15:00"),
+                        ],
+                    }
+                return {"count": 1, "results": [_make_trip_payload("trip-v1-1", vehicle_id, 42.5)]}
+            return {
+                "count": 1,
+                "results": [_make_trip_payload("trip-v2-1", vehicle_id, 10.0, "00:10:00")],
+            }
+
+        mock_client.get_trips = AsyncMock(side_effect=get_trips)
+        mock_client.get_trips_page = AsyncMock(side_effect=get_trips_page)
+
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            trip_coord = entry.runtime_data.trip_coordinator
+            assert trip_coord.data["123"].trip_count == 5
+            assert trip_coord.data["123"].total_distance_km == 42.5
+
+            phase = "totals_fail"
+            await trip_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert trip_coord.last_update_success is True
+            assert trip_coord.data["123"].trip_count == 5
+            assert trip_coord.data["123"].total_distance_km == 42.5
+
+            phase = "recovered"
+            await trip_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert trip_coord.data["123"].trip_count == 6
+            assert trip_coord.data["123"].total_distance_km == 55.5
+
+    @pytest.mark.parametrize("error", _TRANSIENT_ERRORS)
+    async def test_trip_all_vehicles_fail_after_success_marks_unavailable_without_zeroing(
+        self, hass, mock_client, mock_vehicle, error
+    ):
+        """When every vehicle fails after a prior read, mark unavailable and keep stored totals."""
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_data_fields.return_value = {}
+        trip_1 = _make_trip("trip-1", mock_vehicle.id, 42.5, 1800)
+        trip_2 = _make_trip("trip-2", mock_vehicle.id, 10.0, 600)
+        mock_client.get_trips = AsyncMock(return_value=(5, [trip_1]))
+        mock_client.get_trips_page = AsyncMock(
+            return_value={
+                "count": 1,
+                "results": [_make_trip_payload("trip-1", mock_vehicle.id, 42.5)],
+            }
+        )
+
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            entities = er.async_get(hass)
+            by_unique = {
+                e.unique_id: e.entity_id
+                for e in er.async_entries_for_config_entry(entities, entry.entry_id)
+            }
+            count_id = by_unique[f"{entry.entry_id}_vehicle_{mock_vehicle.id}_trip_count"]
+            dist_id = by_unique[f"{entry.entry_id}_vehicle_{mock_vehicle.id}_trip_distance_total"]
+            assert hass.states.get(count_id).state == "5"
+            assert hass.states.get(dist_id).state == "42.5"
+
+            mock_client.get_trips.side_effect = error
+            trip_coord = entry.runtime_data.trip_coordinator
+            await trip_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert trip_coord.last_update_success is False
+            assert trip_coord.data["123"].trip_count == 5
+            assert trip_coord.data["123"].total_distance_km == 42.5
+            assert hass.states.get(count_id).state == "unavailable"
+            assert hass.states.get(dist_id).state == "unavailable"
+
+            mock_client.get_trips.side_effect = None
+            mock_client.get_trips.return_value = (6, [trip_2])
+            mock_client.get_trips_page.return_value = {
+                "count": 2,
+                "results": [
+                    _make_trip_payload("trip-1", mock_vehicle.id, 42.5),
+                    _make_trip_payload("trip-2", mock_vehicle.id, 10.0),
+                ],
+            }
+            await trip_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert trip_coord.last_update_success is True
+            assert hass.states.get(count_id).state == "6"
+            assert hass.states.get(dist_id).state == "52.5"
+
+    @pytest.mark.parametrize("error", _TRANSIENT_ERRORS)
+    async def test_trip_first_failure_does_not_fabricate_zero(
+        self, hass, mock_client, mock_vehicle, error
+    ):
+        """A first failure for a vehicle never fabricates a zero trip count or distance."""
+        second_vehicle = replace(mock_vehicle, id=456, name="Second Vehicle", devices=["device2"])
+        mock_client.get_vehicles.return_value = [mock_vehicle, second_vehicle]
+        mock_client.get_data_fields.return_value = {}
+
+        trip_v1 = _make_trip("trip-v1-1", mock_vehicle.id, 15.0, 900)
+        trip_v2 = _make_trip("trip-v2-1", second_vehicle.id, 20.0, 1200)
+
+        v1_should_fail = True
+
+        async def get_trips(vehicle_id, device_id=None, page_size=1, page=1):
+            if vehicle_id == mock_vehicle.id:
+                if v1_should_fail:
+                    raise error
+                return (1, [trip_v1])
+            return (2, [trip_v2])
+
+        async def get_trips_page(vehicle_id, device_id=None, limit=500, offset=0):
+            if vehicle_id == mock_vehicle.id:
+                return {"count": 1, "results": [_make_trip_payload("trip-v1-1", vehicle_id, 15.0)]}
+            return {"count": 1, "results": [_make_trip_payload("trip-v2-1", vehicle_id, 20.0)]}
+
+        mock_client.get_trips = AsyncMock(side_effect=get_trips)
+        mock_client.get_trips_page = AsyncMock(side_effect=get_trips_page)
+
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            trip_coord = entry.runtime_data.trip_coordinator
+            assert trip_coord.last_update_success is True
+            assert "123" not in trip_coord.data
+            assert trip_coord.data["456"].trip_count == 2
+
+            entities = er.async_get(hass)
+            unique_ids = {
+                e.unique_id for e in er.async_entries_for_config_entry(entities, entry.entry_id)
+            }
+            assert f"{entry.entry_id}_vehicle_123_trip_count" not in unique_ids
+            assert f"{entry.entry_id}_vehicle_456_trip_count" in unique_ids
+
+            # Recovery registers vehicle 123 with its real trip data.
+            v1_should_fail = False
+            await trip_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert trip_coord.data["123"].trip_count == 1
+            assert trip_coord.data["123"].total_distance_km == 15.0
+            by_unique = {
+                e.unique_id: e.entity_id
+                for e in er.async_entries_for_config_entry(entities, entry.entry_id)
+            }
+            assert (
+                hass.states.get(by_unique[f"{entry.entry_id}_vehicle_123_trip_count"]).state == "1"
+            )
+            assert (
+                hass.states.get(
+                    by_unique[f"{entry.entry_id}_vehicle_123_trip_distance_total"]
+                ).state
+                == "15.0"
+            )
+
+    async def test_trip_single_vehicle_first_failure_fails_update(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """A single vehicle failing on first refresh leaves trip coordinator failed without zeros."""
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_data_fields.return_value = {}
+        mock_client.get_trips = AsyncMock(side_effect=AutoPiTimeoutError("Timed out"))
+
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            trip_coord = entry.runtime_data.trip_coordinator
+            assert trip_coord.last_update_success is False
+            assert trip_coord.data is None
+
+    async def test_trip_preserves_genuine_zero_unsupported_404_and_vehicle_removal(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """Preserve genuine zero counts, 404 unsupported handling, and vehicle removal."""
+        second_vehicle = replace(mock_vehicle, id=456, name="Second Vehicle", devices=["device2"])
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        base_coord = AutoPiDataUpdateCoordinator(hass, entry)
+        base_coord.data = {"123": mock_vehicle, "456": second_vehicle}
+
+        mock_client.get_trips = AsyncMock(return_value=(0, []))
+        mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            trip_coord = AutoPiTripCoordinator(hass, entry, base_coord)
+
+            # Genuine zero count succeeds.
+            await trip_coord.async_refresh()
+            assert trip_coord.last_update_success is True
+            assert trip_coord.data["123"].trip_count == 0
+            assert trip_coord.data["123"].total_distance_km == 0.0
+
+            # Vehicle removal prunes removed vehicle data and snapshots.
+            base_coord.data = {"123": mock_vehicle}
+            await trip_coord.async_refresh()
+            assert "456" not in trip_coord.data
+            assert "456" not in trip_coord._trip_totals_cache
+
+            # 404 marks trips endpoint unsupported and stops further calls.
+            mock_client.get_trips.side_effect = AutoPiAPIError("Not found", status_code=404)
+            await trip_coord.async_refresh()
+            assert trip_coord.last_update_success is True
+            assert trip_coord.is_endpoint_supported(ENDPOINT_KEY_TRIPS) is False
+
+            calls_after_404 = mock_client.get_trips.await_count
+            await trip_coord.async_refresh()
+            assert mock_client.get_trips.await_count == calls_after_404
+
+
+class TestAutoPiPositionCoordinatorFailures:
+    """Regression tests for position coordinator failure reporting."""
+
+    @pytest.mark.parametrize("error", _TRANSIENT_ERRORS)
+    async def test_position_coordinator_fails_when_every_request_fails(
+        self, hass, mock_client, mock_vehicle, error
+    ):
+        """When every request in a refresh fails transiently, report UpdateFailed."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        base_coord = AutoPiDataUpdateCoordinator(hass, entry)
+        base_coord.data = {"123": mock_vehicle}
+
+        field = DataFieldValue(
+            field_prefix="track.pos",
+            field_name="alt",
+            frequency=1.0,
+            value_type="int",
+            title="Altitude",
+            last_seen=datetime.now(UTC),
+            last_value=150,
+            description="GPS altitude",
+            last_update=datetime.now(UTC),
+        )
+        mock_client.get_most_recent_positions = AsyncMock(return_value=[])
+        mock_client.get_data_fields = AsyncMock(return_value={"track.pos.alt": field})
+        mock_client.get_recent_stats = AsyncMock(return_value=[])
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            pos_coord = AutoPiPositionCoordinator(hass, entry, base_coord)
+
+            await pos_coord.async_refresh()
+            assert pos_coord.last_update_success is True
+            assert pos_coord.data["123"].data_fields is not None
+            assert "track.pos.alt" in pos_coord.data["123"].data_fields
+
+            mock_client.get_most_recent_positions.side_effect = error
+            mock_client.get_data_fields.side_effect = error
+            mock_client.get_recent_stats.side_effect = error
+
+            await pos_coord.async_refresh()
+            assert pos_coord.last_update_success is False
+            # Previous data stays intact on UpdateFailed.
+            assert pos_coord.data["123"].data_fields is not None
+            assert "track.pos.alt" in pos_coord.data["123"].data_fields
+
+    async def test_position_coordinator_partial_failure_keeps_other_vehicle_and_cached_fields(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """One failing vehicle does not fail the refresh or take other vehicles offline."""
+        second_vehicle = replace(mock_vehicle, id=456, name="Second Vehicle", devices=["device2"])
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        base_coord = AutoPiDataUpdateCoordinator(hass, entry)
+        base_coord.data = {"123": mock_vehicle, "456": second_vehicle}
+
+        now = datetime.now(UTC)
+        alt_1 = DataFieldValue(
+            field_prefix="track.pos",
+            field_name="alt",
+            frequency=1.0,
+            value_type="int",
+            title="Altitude",
+            last_seen=now,
+            last_value=150,
+            description="GPS altitude",
+            last_update=now,
+        )
+        alt_2 = replace(alt_1, last_value=275)
+
+        fail_v1 = False
+
+        async def get_data_fields(device_id, vehicle_id):
+            if vehicle_id == 123:
+                if fail_v1:
+                    raise AutoPiTimeoutError("Timed out")
+                return {"track.pos.alt": alt_1}
+            return {"track.pos.alt": alt_2}
+
+        async def get_recent_stats(device_id, from_timestamp, stat_type="event"):
+            if device_id == "device1" and fail_v1:
+                raise AutoPiTimeoutError("Timed out")
+            return []
+
+        mock_client.get_most_recent_positions = AsyncMock(return_value=[])
+        mock_client.get_data_fields = AsyncMock(side_effect=get_data_fields)
+        mock_client.get_recent_stats = AsyncMock(side_effect=get_recent_stats)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            pos_coord = AutoPiPositionCoordinator(hass, entry, base_coord)
+            sensor_v1 = AutoPiDataFieldSensor(pos_coord, "123", "track.pos.alt", "GPS Altitude")
+
+            await pos_coord.async_refresh()
+            assert pos_coord.last_update_success is True
+            assert sensor_v1.native_value == 150
+            assert sensor_v1.available is True
+
+            fail_v1 = True
+            mock_client.get_most_recent_positions.side_effect = AutoPiConnectionError("Conn error")
+            await pos_coord.async_refresh()
+
+            assert pos_coord.last_update_success is True
+            assert pos_coord.data["456"].data_fields is not None
+            assert pos_coord.data["456"].data_fields["track.pos.alt"].last_value == 275
+            # Data field sensor retains cached value on partial failure.
+            assert sensor_v1.available is True
+            assert sensor_v1.native_value == 150
+
+    async def test_position_coordinator_404_endpoints_keep_handling(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """Unsupported 404 endpoints stay non-fatal unless all supported requests fail."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        base_coord = AutoPiDataUpdateCoordinator(hass, entry)
+        base_coord.data = {"123": replace(mock_vehicle, devices=[])}
+
+        mock_client.get_most_recent_positions = AsyncMock(
+            side_effect=AutoPiAPIError("Not found", status_code=404)
+        )
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            pos_coord = AutoPiPositionCoordinator(hass, entry, base_coord)
+            await pos_coord.async_refresh()
+
+            assert pos_coord.last_update_success is True
+            assert pos_coord.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS) is False
+
+            # With a device, 404 on recent_stats and 500 on data_fields means all supported requests failed.
+            base_coord.data = {"123": mock_vehicle}
+            mock_client.get_data_fields = AsyncMock(
+                side_effect=AutoPiAPIError("Server error", status_code=500)
+            )
+            mock_client.get_recent_stats = AsyncMock(
+                side_effect=AutoPiAPIError("Not found", status_code=404)
+            )
+
+            await pos_coord.async_refresh()
+            assert pos_coord.last_update_success is False
+            assert pos_coord.is_endpoint_supported(ENDPOINT_KEY_RECENT_STATS, "123") is False

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -1277,10 +1278,13 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
             # Fetch most recent positions for last communication/fallback location
             recent_position_map: dict[str, VehiclePosition] = {}
             last_comm_map: dict[str, datetime] = {}
+            succeeded_requests = 0
+            transient_failures = 0
             if self.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS):
                 try:
                     self._total_api_calls += 1
                     positions = await self._client.get_most_recent_positions()
+                    succeeded_requests += 1
                     device_to_vehicle: dict[str, str] = {}
                     for vehicle_id, vehicle in self._base_coordinator.data.items():
                         for device_id in vehicle.devices:
@@ -1305,9 +1309,11 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                         self._record_unsupported_endpoint(ENDPOINT_KEY_MOST_RECENT_POSITIONS)
                         self._last_communications = {}
                     else:
+                        transient_failures += 1
                         _LOGGER.warning("Failed to fetch most recent positions: %s", err)
                 except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                     self._failed_api_calls += 1
+                    transient_failures += 1
                     _LOGGER.warning("Failed to fetch most recent positions: %s", err)
 
             _LOGGER.debug(
@@ -1344,6 +1350,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
 
                             # Fetch data fields
                             fields = await self._client.get_data_fields(device_id, vehicle.id)
+                            succeeded_requests += 1
 
                             if fields:
                                 # Merge fields from all devices (later devices override earlier ones)
@@ -1447,6 +1454,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                             AutoPiTimeoutError,
                         ) as err:
                             self._failed_api_calls += 1
+                            transient_failures += 1
                             _LOGGER.warning(
                                 "Failed to fetch data fields for vehicle %s: %s",
                                 vehicle.log_name,
@@ -1473,6 +1481,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                                 from_timestamp,
                                 stat_type="event",
                             )
+                            succeeded_requests += 1
                             if events and (
                                 latest_event is None or events[0].timestamp > latest_event.timestamp
                             ):
@@ -1484,6 +1493,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                                     ENDPOINT_KEY_RECENT_STATS, vehicle_id
                                 )
                                 break
+                            transient_failures += 1
                             _LOGGER.warning(
                                 "Failed to fetch recent stats for vehicle %s: %s",
                                 vehicle.log_name,
@@ -1491,6 +1501,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                             )
                         except (AutoPiConnectionError, AutoPiTimeoutError) as err:
                             self._failed_api_calls += 1
+                            transient_failures += 1
                             _LOGGER.warning(
                                 "Failed to fetch recent stats for vehicle %s: %s",
                                 vehicle.log_name,
@@ -1540,6 +1551,12 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
 
                 data[vehicle_id] = vehicle_copy
 
+            if transient_failures > 0 and succeeded_requests == 0:
+                self._last_update_duration = self.hass.loop.time() - start_time
+                raise UpdateFailed(
+                    "Failed to fetch position and data field data: all requests failed"
+                )
+
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
 
@@ -1560,6 +1577,8 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
 
             return data
 
+        except UpdateFailed:
+            raise
         except Exception as err:
             self._failed_api_calls += 1
             self._last_update_duration = self.hass.loop.time() - start_time
@@ -1571,6 +1590,17 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
                 exc_info=True,
             )
             raise UpdateFailed(f"Failed to fetch data fields: {err}") from err
+
+
+@dataclass(frozen=True)
+class _VehicleTripSnapshot:
+    """Last successful per-vehicle trip metrics retained across transient errors."""
+
+    trip_count: int
+    last_trip: AutoPiTrip | None
+    total_distance_km: float
+    total_duration_seconds: int
+    average_speed_kmh: float | None
 
 
 class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
@@ -1598,6 +1628,45 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
         self._trip_totals_cache: dict[str, tuple[float, int, float | None]] = {}
         self._trip_totals_last_fetch: dict[str, datetime] = {}
         self._trip_totals_last_trip_id: dict[str, str] = {}
+        self._last_trip_snapshots: dict[str, _VehicleTripSnapshot] = {}
+
+    def _prune_removed_vehicles(self, active_vehicle_ids: set[str]) -> None:
+        """Drop cached trip state for vehicles no longer present in base coordinator data."""
+        for cache in (
+            self._last_trip_ids,
+            self._trip_totals_cache,
+            self._trip_totals_last_fetch,
+            self._trip_totals_last_trip_id,
+            self._last_trip_snapshots,
+        ):
+            for vehicle_id in list(cache):
+                if vehicle_id not in active_vehicle_ids:
+                    cache.pop(vehicle_id, None)
+
+    def _clear_trip_caches(self) -> None:
+        """Clear per-vehicle trip caches when trips endpoint is unsupported."""
+        self._last_trip_ids.clear()
+        self._trip_totals_cache.clear()
+        self._trip_totals_last_fetch.clear()
+        self._trip_totals_last_trip_id.clear()
+        self._last_trip_snapshots.clear()
+
+    def _retain_previous_trip_data(
+        self,
+        data: CoordinatorData,
+        vehicle_id: str,
+        vehicle_copy: AutoPiVehicle,
+    ) -> None:
+        """Retain last successful trip metrics on transient error, or omit unread vehicle."""
+        snapshot = self._last_trip_snapshots.get(vehicle_id)
+        if snapshot is None:
+            return
+        vehicle_copy.trip_count = snapshot.trip_count
+        vehicle_copy.last_trip = snapshot.last_trip
+        vehicle_copy.total_distance_km = snapshot.total_distance_km
+        vehicle_copy.total_duration_seconds = snapshot.total_duration_seconds
+        vehicle_copy.average_speed_kmh = snapshot.average_speed_kmh
+        data[vehicle_id] = vehicle_copy
 
     async def _async_update_data(self) -> CoordinatorData:
         """Fetch trip data from AutoPi API.
@@ -1621,8 +1690,11 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
         try:
             # Get vehicles from base coordinator
             if not self._base_coordinator.data:
+                self._prune_removed_vehicles(set())
                 _LOGGER.debug("No vehicle data available from base coordinator")
                 return {}
+
+            self._prune_removed_vehicles(set(self._base_coordinator.data))
 
             # Create client if not exists
             if self._client is None:
@@ -1641,6 +1713,8 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
             data: CoordinatorData = {}
             total_trips = 0
             trips_supported = self.is_endpoint_supported(ENDPOINT_KEY_TRIPS)
+            succeeded_vehicles = 0
+            transient_failures = 0
 
             for vehicle_id, vehicle in self._base_coordinator.data.items():
                 # Create a copy of the vehicle data
@@ -1665,110 +1739,118 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
                     last_communication=vehicle.last_communication,
                 )
 
+                if not trips_supported:
+                    data[vehicle_id] = vehicle_copy
+                    continue
+
                 # Fetch trip data
-                if trips_supported:
-                    try:
-                        self._total_api_calls += 1
+                try:
+                    self._total_api_calls += 1
 
-                        # Use the first device if available for better filtering
-                        device_id = vehicle.devices[0] if vehicle.devices else None
+                    # Use the first device if available for better filtering
+                    device_id = vehicle.devices[0] if vehicle.devices else None
 
-                        # Get last trip and total count
-                        trip_count, trips = await self._client.get_trips(
-                            vehicle.id, device_id, page_size=1
+                    # Get last trip and total count
+                    trip_count, trips = await self._client.get_trips(
+                        vehicle.id, device_id, page_size=1
+                    )
+
+                    vehicle_copy.trip_count = trip_count
+                    latest_trip = trips[0] if trips else None
+                    vehicle_copy.last_trip = latest_trip
+
+                    # Calculate total distance and duration from all trips (paginated)
+                    last_fetch = self._trip_totals_last_fetch.get(vehicle_id)
+                    should_refresh = (
+                        vehicle_id not in self._trip_totals_cache
+                        or (
+                            latest_trip is not None
+                            and self._trip_totals_last_trip_id.get(vehicle_id)
+                            != latest_trip.trip_id
+                        )
+                        or (last_fetch is not None and now_utc - last_fetch > timedelta(hours=6))
+                    )
+
+                    if should_refresh:
+                        (
+                            total_distance,
+                            total_duration,
+                            avg_speed,
+                        ) = await self._calculate_trip_totals(vehicle, device_id)
+                        self._trip_totals_cache[vehicle_id] = (
+                            total_distance,
+                            total_duration,
+                            avg_speed,
+                        )
+                        self._trip_totals_last_fetch[vehicle_id] = now_utc
+                        if latest_trip is not None:
+                            self._trip_totals_last_trip_id[vehicle_id] = latest_trip.trip_id
+                    else:
+                        total_distance, total_duration, avg_speed = self._trip_totals_cache.get(
+                            vehicle_id, (0.0, 0, None)
                         )
 
-                        vehicle_copy.trip_count = trip_count
-                        total_trips += trip_count
+                    vehicle_copy.total_distance_km = total_distance
+                    vehicle_copy.total_duration_seconds = total_duration
+                    vehicle_copy.average_speed_kmh = avg_speed
 
-                        if trips:
-                            vehicle_copy.last_trip = trips[0]
-
-                            # Check if this is a new trip
-                            last_trip_id = self._last_trip_ids.get(vehicle_id)
-                            if last_trip_id and last_trip_id != trips[0].trip_id:
-                                # Fire event for new trip
-                                self._fire_trip_event(vehicle_copy, trips[0])
-
-                            # Update last trip ID
-                            self._last_trip_ids[vehicle_id] = trips[0].trip_id
-
-                            _LOGGER.debug(
-                                "Vehicle %s has %d trips, last trip: %s km",
-                                vehicle.name,
-                                trip_count,
-                                trips[0].distance_km,
-                            )
-                        else:
-                            _LOGGER.debug(
-                                "Vehicle %s has %d trips but no trip data returned",
-                                vehicle.name,
-                                trip_count,
-                            )
-
-                        # Calculate total distance and duration from all trips (paginated)
-                        last_fetch = self._trip_totals_last_fetch.get(vehicle_id)
-                        should_refresh = (
-                            vehicle_id not in self._trip_totals_cache
-                            or (
-                                vehicle_copy.last_trip
-                                and self._trip_totals_last_trip_id.get(vehicle_id)
-                                != vehicle_copy.last_trip.trip_id
-                            )
-                            or (
-                                last_fetch is not None and now_utc - last_fetch > timedelta(hours=6)
-                            )
+                    total_trips += trip_count
+                    if latest_trip is not None:
+                        last_trip_id = self._last_trip_ids.get(vehicle_id)
+                        if last_trip_id and last_trip_id != latest_trip.trip_id:
+                            self._fire_trip_event(vehicle_copy, latest_trip)
+                        self._last_trip_ids[vehicle_id] = latest_trip.trip_id
+                        _LOGGER.debug(
+                            "Vehicle %s has %d trips, last trip: %s km",
+                            vehicle.name,
+                            trip_count,
+                            latest_trip.distance_km,
+                        )
+                    else:
+                        _LOGGER.debug(
+                            "Vehicle %s has %d trips but no trip data returned",
+                            vehicle.name,
+                            trip_count,
                         )
 
-                        if should_refresh:
-                            (
-                                total_distance,
-                                total_duration,
-                                avg_speed,
-                            ) = await self._calculate_trip_totals(vehicle, device_id)
-                            self._trip_totals_cache[vehicle_id] = (
-                                total_distance,
-                                total_duration,
-                                avg_speed,
-                            )
-                            self._trip_totals_last_fetch[vehicle_id] = now_utc
-                            if vehicle_copy.last_trip:
-                                self._trip_totals_last_trip_id[vehicle_id] = (
-                                    vehicle_copy.last_trip.trip_id
-                                )
-                        else:
-                            total_distance, total_duration, avg_speed = self._trip_totals_cache.get(
-                                vehicle_id, (0.0, 0, None)
-                            )
+                    self._last_trip_snapshots[vehicle_id] = _VehicleTripSnapshot(
+                        trip_count=vehicle_copy.trip_count,
+                        last_trip=vehicle_copy.last_trip,
+                        total_distance_km=vehicle_copy.total_distance_km,
+                        total_duration_seconds=vehicle_copy.total_duration_seconds,
+                        average_speed_kmh=vehicle_copy.average_speed_kmh,
+                    )
+                    data[vehicle_id] = vehicle_copy
+                    succeeded_vehicles += 1
 
-                        vehicle_copy.total_distance_km = total_distance
-                        vehicle_copy.total_duration_seconds = total_duration
-                        vehicle_copy.average_speed_kmh = avg_speed
-
-                    except AutoPiAPIError as err:
-                        self._failed_api_calls += 1
-                        if err.status_code == 404:
-                            self._record_unsupported_endpoint(ENDPOINT_KEY_TRIPS)
-                            trips_supported = False
-                            self._last_trip_ids.clear()
-                            self._trip_totals_cache.clear()
-                            self._trip_totals_last_fetch.clear()
-                            self._trip_totals_last_trip_id.clear()
-                        else:
-                            _LOGGER.warning(
-                                "Failed to fetch trips for vehicle %s: %s",
-                                vehicle.log_name,
-                                err,
-                            )
-                    except (AutoPiConnectionError, AutoPiTimeoutError) as err:
-                        self._failed_api_calls += 1
+                except AutoPiAPIError as err:
+                    self._failed_api_calls += 1
+                    if err.status_code == 404:
+                        self._record_unsupported_endpoint(ENDPOINT_KEY_TRIPS)
+                        trips_supported = False
+                        self._clear_trip_caches()
+                        data[vehicle_id] = vehicle_copy
+                    else:
+                        transient_failures += 1
                         _LOGGER.warning(
                             "Failed to fetch trips for vehicle %s: %s",
                             vehicle.log_name,
                             err,
                         )
+                        self._retain_previous_trip_data(data, vehicle_id, vehicle_copy)
+                except (AutoPiConnectionError, AutoPiTimeoutError) as err:
+                    self._failed_api_calls += 1
+                    transient_failures += 1
+                    _LOGGER.warning(
+                        "Failed to fetch trips for vehicle %s: %s",
+                        vehicle.log_name,
+                        err,
+                    )
+                    self._retain_previous_trip_data(data, vehicle_id, vehicle_copy)
 
-                data[vehicle_id] = vehicle_copy
+            if trips_supported and transient_failures > 0 and succeeded_vehicles == 0:
+                self._last_update_duration = self.hass.loop.time() - start_time
+                raise UpdateFailed("Failed to fetch trip data for all vehicles")
 
             # Track successful update
             self._last_update_duration = self.hass.loop.time() - start_time
@@ -1795,6 +1877,8 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
 
             return data
 
+        except UpdateFailed:
+            raise
         except Exception as err:
             self._failed_api_calls += 1
             self._last_update_duration = self.hass.loop.time() - start_time
