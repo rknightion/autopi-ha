@@ -249,28 +249,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     position_coordinator = AutoPiPositionCoordinator(hass, entry, coordinator)
     coordinators["position"] = position_coordinator
 
-    # Perform initial position data fetch in parallel
-    try:
-        _LOGGER.debug("Performing initial position data fetch")
-        await position_coordinator.async_config_entry_first_refresh()
-        _LOGGER.debug("Initial position data fetch successful")
-    except UpdateFailed:
-        # Position fetch failures are not critical
-        _LOGGER.warning("Failed to fetch initial position data")
+    # Optional data must not put the whole entry into setup retry.
+    _LOGGER.debug("Performing initial position data fetch")
+    await position_coordinator.async_refresh()
 
     # Create trip coordinator
     _LOGGER.debug("Creating trip data coordinator")
     trip_coordinator = AutoPiTripCoordinator(hass, entry, coordinator)
     coordinators["trip"] = trip_coordinator
 
-    # Perform initial trip data fetch
-    try:
-        _LOGGER.debug("Performing initial trip data fetch")
-        await trip_coordinator.async_config_entry_first_refresh()
-        _LOGGER.debug("Initial trip data fetch successful")
-    except UpdateFailed:
-        # Trip fetch failures are not critical
-        _LOGGER.warning("Failed to fetch initial trip data")
+    _LOGGER.debug("Performing initial trip data fetch")
+    await trip_coordinator.async_refresh()
 
     _log_startup_summary(
         entry,
@@ -326,16 +315,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(async_update_options))
 
     _LOGGER.debug("AutoPi integration setup completed successfully for entry %s", entry.entry_id)
-
-    # Schedule first update for all coordinators after setup is complete
-    # This ensures the update cycle continues after the initial refresh
-    for coord_name, coord in coordinators.items():
-        if coord and coord.update_interval:
-            _LOGGER.debug(
-                "Requesting refresh for %s coordinator to ensure update cycle continues",
-                coord_name,
-            )
-            await coord.async_request_refresh()
 
     return True
 

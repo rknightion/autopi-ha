@@ -28,7 +28,8 @@ divide those figures by ten.
 Additions and reductions:
 
 - Total trip distance reads every trip, 500 per call, when a new trip appears or after six hours.
-- Trips are polled only if some vehicle had a trip when the integration loaded.
+- When the trip endpoint is supported, the integration checks every monitored vehicle for trips,
+  even if it had none at setup. Trip sensors appear once the API reports a trip.
 - Retries add calls (see [Errors and retries](configuration.md#errors-and-retries)).
 - An endpoint that returns HTTP 404 is not called again until the integration reloads.
 

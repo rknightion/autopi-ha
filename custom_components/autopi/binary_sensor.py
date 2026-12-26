@@ -11,7 +11,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DATA_FIELD_TIMEOUT_MINUTES, DOMAIN
@@ -264,29 +264,42 @@ async def async_setup_entry(
 
     entities: list[BinarySensorEntity] = []
 
-    vehicle_ids = set(coordinator.data or {})
-
-    for vehicle_id in vehicle_ids:
-        # Movement and online sensors use position coordinator data
-        entities.append(MovementBinarySensor(position_coordinator, vehicle_id))
-        if position_coordinator.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS):
-            entities.append(TrackerOnlineBinarySensor(position_coordinator, vehicle_id))
-
-        # Charging state sensors use base coordinator data
+    for vehicle_id in coordinator.data or {}:
         if coordinator.is_endpoint_supported(ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id):
             entities.append(ChargingInProgressBinarySensor(coordinator, vehicle_id))
 
-        # Data field derived binary sensors
-        vehicle_data = (
-            position_coordinator.data.get(vehicle_id) if position_coordinator.data else None
-        )
-        if vehicle_data and vehicle_data.data_fields:
-            available_fields = set(vehicle_data.data_fields.keys())
-
-            if "obd.bat.state" in available_fields:
-                entities.append(BatteryChargingStateBinarySensor(position_coordinator, vehicle_id))
-            if "std.ignition.value" in available_fields:
-                entities.append(IgnitionRunningBinarySensor(position_coordinator, vehicle_id))
-
     _LOGGER.debug("Adding %d AutoPi binary sensor entities", len(entities))
     async_add_entities(entities)
+
+    registered_fields: dict[str, set[str]] = {}
+
+    @callback
+    def _async_add_position_binary_sensors() -> None:
+        if not position_coordinator.last_update_success:
+            return
+        new_entities: list[BinarySensorEntity] = []
+        for vehicle_id, vehicle in (position_coordinator.data or {}).items():
+            # Wait for the position vehicle so these can be attached to its HA device.
+            if vehicle_id not in registered_fields:
+                new_entities.append(MovementBinarySensor(position_coordinator, vehicle_id))
+                if position_coordinator.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS):
+                    new_entities.append(TrackerOnlineBinarySensor(position_coordinator, vehicle_id))
+
+            fields = vehicle.data_fields or {}
+            registered = registered_fields.setdefault(vehicle_id, set())
+            if "obd.bat.state" in fields and "obd.bat.state" not in registered:
+                new_entities.append(
+                    BatteryChargingStateBinarySensor(position_coordinator, vehicle_id)
+                )
+                registered.add("obd.bat.state")
+            if "std.ignition.value" in fields and "std.ignition.value" not in registered:
+                new_entities.append(IgnitionRunningBinarySensor(position_coordinator, vehicle_id))
+                registered.add("std.ignition.value")
+
+        if new_entities:
+            async_add_entities(new_entities)
+
+    config_entry.async_on_unload(
+        position_coordinator.async_add_listener(_async_add_position_binary_sensors)
+    )
+    _async_add_position_binary_sensors()

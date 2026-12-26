@@ -8,7 +8,7 @@ from typing import Any
 from homeassistant.components.device_tracker import SourceType
 from homeassistant.components.device_tracker.config_entry import TrackerEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
@@ -29,15 +29,23 @@ async def async_setup_entry(
     data = hass.data[DOMAIN][config_entry.entry_id]
     position_coordinator: AutoPiDataUpdateCoordinator = data["position_coordinator"]
 
-    # Create device tracker entities for all vehicles with position data
-    entities = [
-        AutoPiDeviceTracker(position_coordinator, vehicle_id)
-        for vehicle_id in position_coordinator.data
-        if position_coordinator.data  # Ensure data exists
-    ]
+    registered: set[str] = set()
 
-    async_add_entities(entities)
-    _LOGGER.debug("Added %d AutoPi device tracker entities", len(entities))
+    @callback
+    def _async_add_trackers() -> None:
+        if not position_coordinator.last_update_success:
+            return
+        entities = []
+        for vehicle_id in position_coordinator.data or {}:
+            if vehicle_id not in registered:
+                entities.append(AutoPiDeviceTracker(position_coordinator, vehicle_id))
+                registered.add(vehicle_id)
+        if entities:
+            async_add_entities(entities)
+            _LOGGER.debug("Added %d AutoPi device tracker entities", len(entities))
+
+    config_entry.async_on_unload(position_coordinator.async_add_listener(_async_add_trackers))
+    _async_add_trackers()
 
 
 class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):

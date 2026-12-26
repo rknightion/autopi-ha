@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfLength, UnitOfSpeed, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -47,7 +47,7 @@ async def async_setup_entry(
     data = hass.data[DOMAIN][config_entry.entry_id]
     coordinator: AutoPiDataUpdateCoordinator = data["coordinator"]
     position_coordinator: AutoPiDataUpdateCoordinator = data["position_coordinator"]
-    trip_coordinator: AutoPiDataUpdateCoordinator = data.get("trip_coordinator")
+    trip_coordinator: AutoPiDataUpdateCoordinator | None = data.get("trip_coordinator")
     all_coordinators = data["coordinators"]
 
     _LOGGER.debug("Setting up AutoPi sensors for config entry %s", config_entry.entry_id)
@@ -120,65 +120,6 @@ async def async_setup_entry(
                 if coordinator.is_endpoint_supported(ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id):
                     entities.append(AutoPiLastChargeDurationSensor(coordinator, vehicle_id))
 
-                # Add data field sensors if available (includes position sensors)
-                if position_coordinator.data and vehicle_id in position_coordinator.data:
-                    vehicle_data = position_coordinator.data[vehicle_id]
-                    if vehicle_data.data_fields:
-                        available_fields = set(vehicle_data.data_fields.keys())
-                        _LOGGER.debug(
-                            "Found %d available data fields for vehicle %s",
-                            len(available_fields),
-                            vehicle.name,
-                        )
-
-                        # Create position sensors from data fields
-                        try:
-                            position_sensors = create_position_sensors(
-                                position_coordinator, vehicle_id, available_fields
-                            )
-                            entities.extend(position_sensors)
-                            _LOGGER.debug(
-                                "Created %d position sensors for vehicle %s",
-                                len(position_sensors),
-                                vehicle.name,
-                            )
-                        except AttributeError, ValueError, TypeError:
-                            _LOGGER.exception(
-                                "Failed to create position sensors for vehicle %s",
-                                vehicle.log_name,
-                            )
-
-                        # Create other data field sensors
-                        try:
-                            data_field_sensors = create_data_field_sensors(
-                                position_coordinator, vehicle_id, available_fields
-                            )
-                            entities.extend(data_field_sensors)
-                            _LOGGER.debug(
-                                "Created %d data field sensors for vehicle %s",
-                                len(data_field_sensors),
-                                vehicle.name,
-                            )
-                        except AttributeError, ValueError, TypeError:
-                            _LOGGER.exception(
-                                "Failed to create data field sensors for vehicle %s",
-                                vehicle.log_name,
-                            )
-                    else:
-                        _LOGGER.debug(
-                            "No data fields available for vehicle %s",
-                            vehicle.name,
-                        )
-                else:
-                    _LOGGER.debug(
-                        "No position data available for vehicle %s",
-                        vehicle.name,
-                    )
-
-                # Add last communication sensor (position coordinator)
-                if position_coordinator.is_endpoint_supported(ENDPOINT_KEY_MOST_RECENT_POSITIONS):
-                    entities.append(AutoPiLastCommunicationSensor(position_coordinator, vehicle_id))
-
                 # Add event volume sensors
                 if coordinator.is_endpoint_supported(ENDPOINT_KEY_EVENTS_HISTOGRAM, vehicle_id):
                     entities.extend(
@@ -224,41 +165,72 @@ async def async_setup_entry(
                     vehicle.log_name,
                 )
 
-            # Add trip sensors if trip coordinator is available
-            try:
-                if (
-                    trip_coordinator
-                    and trip_coordinator.data
-                    and vehicle_id in trip_coordinator.data
-                    and trip_coordinator.is_endpoint_supported(ENDPOINT_KEY_TRIPS)
-                ):
-                    trip_vehicle = trip_coordinator.data[vehicle_id]
-                    if trip_vehicle.trip_count > 0:
-                        entities.append(AutoPiTripCountSensor(trip_coordinator, vehicle_id))
-                        entities.append(AutoPiLastTripDistanceSensor(trip_coordinator, vehicle_id))
-                        entities.append(
-                            AutoPiTripLifetimeDistanceSensor(trip_coordinator, vehicle_id)
-                        )
-                        entities.append(AutoPiTripAverageSpeedSensor(trip_coordinator, vehicle_id))
-                        _LOGGER.debug(
-                            "Created trip sensors for vehicle %s with %d trips",
-                            vehicle.name,
-                            trip_vehicle.trip_count,
-                        )
-                    else:
-                        _LOGGER.debug(
-                            "No trips found for vehicle %s",
-                            vehicle.name,
-                        )
-            except AttributeError, ValueError, TypeError:
-                _LOGGER.exception(
-                    "Failed to create trip sensors for vehicle %s",
-                    vehicle.log_name,
-                )
-
     _LOGGER.debug("Adding %d AutoPi sensor entities", len(entities))
-
     async_add_entities(entities)
+
+    seen_fields: dict[str, set[str]] = {}
+
+    @callback
+    def _async_add_position_sensors() -> None:
+        if not position_coordinator.last_update_success:
+            return
+        new_entities: list[SensorEntity] = []
+        for vehicle_id, vehicle in (position_coordinator.data or {}).items():
+            # Wait for the position vehicle so its sensor can be attached to the HA device.
+            if vehicle_id not in seen_fields and position_coordinator.is_endpoint_supported(
+                ENDPOINT_KEY_MOST_RECENT_POSITIONS
+            ):
+                new_entities.append(AutoPiLastCommunicationSensor(position_coordinator, vehicle_id))
+
+            seen = seen_fields.setdefault(vehicle_id, set())
+            new_fields = (vehicle.data_fields or {}).keys() - seen
+            if new_fields:
+                new_entities.extend(
+                    create_position_sensors(position_coordinator, vehicle_id, new_fields)
+                )
+                new_entities.extend(
+                    create_data_field_sensors(position_coordinator, vehicle_id, new_fields)
+                )
+                seen.update(new_fields)
+
+        if new_entities:
+            async_add_entities(new_entities)
+
+    config_entry.async_on_unload(
+        position_coordinator.async_add_listener(_async_add_position_sensors)
+    )
+    _async_add_position_sensors()
+
+    registered_trip_vehicles: set[str] = set()
+
+    @callback
+    def _async_add_trip_sensors() -> None:
+        if (
+            trip_coordinator is None
+            or not trip_coordinator.last_update_success
+            or not trip_coordinator.is_endpoint_supported(ENDPOINT_KEY_TRIPS)
+        ):
+            return
+        new_entities: list[SensorEntity] = []
+        for vehicle_id, vehicle in (trip_coordinator.data or {}).items():
+            if vehicle_id in registered_trip_vehicles or vehicle.trip_count <= 0:
+                continue
+            new_entities.extend(
+                [
+                    AutoPiTripCountSensor(trip_coordinator, vehicle_id),
+                    AutoPiLastTripDistanceSensor(trip_coordinator, vehicle_id),
+                    AutoPiTripLifetimeDistanceSensor(trip_coordinator, vehicle_id),
+                    AutoPiTripAverageSpeedSensor(trip_coordinator, vehicle_id),
+                ]
+            )
+            registered_trip_vehicles.add(vehicle_id)
+
+        if new_entities:
+            async_add_entities(new_entities)
+
+    if trip_coordinator is not None:
+        config_entry.async_on_unload(trip_coordinator.async_add_listener(_async_add_trip_sensors))
+        _async_add_trip_sensors()
 
 
 class AutoPiVehicleCountSensor(AutoPiEntity, SensorEntity):
