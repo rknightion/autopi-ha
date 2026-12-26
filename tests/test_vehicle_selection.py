@@ -97,6 +97,13 @@ async def test_upgrade_keeps_what_an_entry_covers(
     assert _covered(entry) == covered
 
 
+async def _confirm_vehicle_absence(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Refresh three consecutive times to confirm a missing vehicle's removal."""
+    for _ in range(3):
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+
 async def test_removing_the_last_selected_vehicle_covers_none(
     hass: HomeAssistant, client: Mock, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -105,8 +112,7 @@ async def test_removing_the_last_selected_vehicle_covers_none(
     assert _covered(entry) == {FIRST}
 
     client.get_vehicles.return_value = [_vehicle(SECOND, DEVICES[1])]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
     assert _covered(entry) == set()
 
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -159,8 +165,7 @@ async def test_returning_vehicle_restores_entities_once(
     assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
 
     client.get_vehicles.return_value = [vehicles[1]]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
     without_first = {key: value for key, value in before.items() if not key.startswith(prefix)}
     assert entity_ids() == without_first
     assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is None
@@ -210,8 +215,7 @@ async def test_returning_vehicle_after_entry_reload(
     before = vehicle_entities()
     assert f"{prefix}vehicle" in before
     client.get_vehicles.return_value = [vehicles[1]]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
     assert not vehicle_entities()
 
     saved_data = dict(entry.data)
@@ -268,8 +272,7 @@ async def test_removal_and_fetch_failures_log_no_ids(
     entry = await _set_up(hass, [FIRST, SECOND], 0)
 
     client.get_vehicles.return_value = [unnamed]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
 
     for expected in (
         "Failed to fetch events",

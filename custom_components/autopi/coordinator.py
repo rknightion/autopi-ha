@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -77,6 +77,9 @@ ENDPOINT_KEY_RFID_EVENTS = "rfid_events"
 ENDPOINT_KEY_SIMPLIFIED_EVENTS = "simplified_events"
 ENDPOINT_KEY_TRIPS = "trips"
 ENDPOINT_KEY_VEHICLE_ALERTS = "vehicle_alerts"
+
+# Consecutive non-empty vehicle lists a vehicle must be absent from before removal.
+VEHICLE_REMOVAL_CONFIRMATION_REFRESHES: Final = 3
 
 
 class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
@@ -164,6 +167,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._removed_all_vehicle_ids = (
             removed_vehicle_ids if removed_vehicle_ids is not None else set()
         )
+        self._missing_vehicle_counts: dict[str, int] = {}
         self._first_fetch_seen = False
 
         # Get configured interval from options or use default
@@ -1177,12 +1181,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Args:
             vehicles: List of all vehicles from the API
         """
+        # An empty response is not enough evidence to remove any vehicle.
+        if not vehicles:
+            _LOGGER.debug("Ignoring empty vehicle list when checking for removed vehicles")
+            return
+
         selected = self._selected_vehicles
         entry_id = self.config_entry.entry_id
         if selected is None:
-            # An empty response is not enough evidence to remove every device.
-            if not vehicles:
-                return
             devices = dr.async_entries_for_config_entry(dr.async_get(self.hass), entry_id)
             known_vehicle_ids = {
                 identifier.removeprefix("vehicle_")
@@ -1193,7 +1199,31 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         else:
             known_vehicle_ids = selected
 
-        removed_vehicle_ids = known_vehicle_ids - {str(vehicle.id) for vehicle in vehicles}
+        missing_vehicle_ids = known_vehicle_ids - {str(vehicle.id) for vehicle in vehicles}
+
+        # Reset streaks for vehicles that returned or are no longer tracked.
+        for vehicle_id in list(self._missing_vehicle_counts):
+            if vehicle_id not in missing_vehicle_ids:
+                self._missing_vehicle_counts.pop(vehicle_id, None)
+
+        if not missing_vehicle_ids:
+            return
+
+        removed_vehicle_ids: set[str] = set()
+        for vehicle_id in missing_vehicle_ids:
+            count = self._missing_vehicle_counts.get(vehicle_id, 0) + 1
+            if count >= VEHICLE_REMOVAL_CONFIRMATION_REFRESHES:
+                removed_vehicle_ids.add(vehicle_id)
+                self._missing_vehicle_counts.pop(vehicle_id, None)
+            else:
+                self._missing_vehicle_counts[vehicle_id] = count
+                _LOGGER.debug(
+                    "Vehicle %s missing from API response (%d/%d consecutive refreshes)",
+                    vehicle_id,
+                    count,
+                    VEHICLE_REMOVAL_CONFIRMATION_REFRESHES,
+                )
+
         if not removed_vehicle_ids:
             return
 
