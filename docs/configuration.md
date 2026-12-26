@@ -20,7 +20,8 @@ This page lists the setup fields and options of the AutoPi integration and what 
 The token is tested when you submit it. It is sent as `Authorization: APIToken <key>`.
 
 If you select no vehicles during setup, every vehicle on the account is monitored, including vehicles added
-later. A vehicle added later gets its device when the integration next loads. With
+later. Position and trip entities for a vehicle added later can appear after an update; its other
+vehicle entities require the integration to reload. With
 **Auto-discover New Vehicles** on, it is also offered as a discovery, and confirming it reloads the
 integration. The entry still covers every vehicle.
 

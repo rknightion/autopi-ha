@@ -40,9 +40,8 @@ That depends on what the vehicle and account report. See the [Entity reference](
 
 ### Why is a sensor missing?
 
-Telemetry sensors are created only for fields the vehicle reports when the integration loads. Trip
-sensors need at least one trip. Some entities are not created if AutoPi returns HTTP 404 for their
-endpoint.
+Telemetry and trip sensors depend on the data AutoPi reports. See [Vehicle data](vehicle-data.md)
+for when they appear. Some entities are not created if AutoPi returns HTTP 404 for their endpoint.
 
 ### Does it support OBD-II data and trips?
 
