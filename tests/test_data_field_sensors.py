@@ -639,6 +639,44 @@ async def test_zeroed_state_is_restored_from_manager_storage(
             assert restarted.native_value is None
 
 
+@pytest.mark.parametrize("marker_source", ["home_assistant", "manager"])
+async def test_saved_zero_is_inactive_when_auto_zero_is_disabled(
+    marker_source, mock_coordinator, mock_vehicle
+):
+    """A stored marker must not publish a zero or mark a real reading as zeroed."""
+    mock_coordinator.data = {"123": mock_vehicle}
+    mock_coordinator.last_update_success = True
+    mock_coordinator.config_entry.options = {CONF_AUTO_ZERO_ENABLED: False}
+    manager = AutoZeroManager()
+    last_state = None
+    if marker_source == "home_assistant":
+        last_state = State("sensor.fuel_used", "0", {"auto_zero_active": True})
+    else:
+        stale_reading = create_data_field(
+            "std.fuel_used_gps", "value", 7.5, last_update=datetime.now(UTC) - timedelta(hours=2)
+        )
+        manager.should_zero_metric("123", stale_reading.field_id, stale_reading, True)
+
+    with patch(
+        "custom_components.autopi.data_field_sensors.get_auto_zero_manager",
+        return_value=manager,
+    ):
+        restarted = FuelUsedGPSSensor(mock_coordinator, "123")
+        restarted.async_get_last_state = AsyncMock(return_value=last_state)
+        await restarted.async_added_to_hass()
+
+        assert restarted.available is False
+        assert restarted.native_value is None
+
+        reading = create_data_field("std.fuel_used_gps", "value", 3.5)
+        mock_vehicle.data_fields = {reading.field_id: reading}
+        assert restarted.available is True
+        assert restarted.native_value == 3.5
+        published = restarted.extra_state_attributes
+        assert published["auto_zero_active"] is False
+        assert "auto_zero_last_zeroed" not in published
+
+
 async def test_nonzero_state_does_not_make_sensor_available(mock_coordinator, mock_vehicle):
     """An ordinary restored reading must not make missing telemetry available."""
     mock_coordinator.data = {"123": mock_vehicle}
