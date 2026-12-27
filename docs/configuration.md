@@ -71,10 +71,15 @@ loaded is offered.
 
 ## Vehicles removed from AutoPi
 
-If the API no longer returns a selected vehicle, the integration removes its device and entities
-and drops it from the selection. Automations and dashboards that use those entities can stop working.
+If a vehicle is missing from three consecutive non-empty vehicle lists returned by the API, the
+integration removes its device and entities. For an entry with a vehicle selection, it also drops
+the vehicle from the selection. Automations and dashboards that use those entities can stop working.
+An empty vehicle list is ignored and removes nothing.
 
-If that was the last selected vehicle, the entry then monitors no vehicles. It does not fall back
+If a vehicle is missing from only one or two refreshes and then returns, its device, entities and
+selection are kept.
+
+If the last selected vehicle is removed, the entry then monitors no vehicles. It does not fall back
 to every vehicle. To add one again, confirm its discovery (with **Auto-discover New Vehicles** on,
 after a restart or reload if it was offered before), or delete the integration and set it up again.
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -75,6 +75,9 @@ ENDPOINT_KEY_RFID_EVENTS = "rfid_events"
 ENDPOINT_KEY_SIMPLIFIED_EVENTS = "simplified_events"
 ENDPOINT_KEY_TRIPS = "trips"
 ENDPOINT_KEY_VEHICLE_ALERTS = "vehicle_alerts"
+
+# Consecutive non-empty vehicle lists a vehicle must be absent from before removal.
+VEHICLE_REMOVAL_CONFIRMATION_REFRESHES: Final = 3
 
 
 class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
@@ -162,6 +165,8 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._removed_all_vehicle_ids = (
             removed_vehicle_ids if removed_vehicle_ids is not None else set()
         )
+        self._unloaded_vehicle_ids: set[str] = set()
+        self._missing_vehicle_counts: dict[str, int] = {}
         self._first_fetch_seen = False
 
         # Get configured interval from options or use default
@@ -234,6 +239,8 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # Store all vehicles for discovery
             self._all_vehicles = vehicles
 
+            is_initial_fetch = not self._first_fetch_seen
+
             # Check for new vehicles not in selected list
             await self._check_for_new_vehicles(vehicles)
 
@@ -257,6 +264,9 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
             # Convert to coordinator data format
             data: CoordinatorData = {str(vehicle.id): vehicle for vehicle in filtered_vehicles}
+
+            if is_initial_fetch:
+                self._unloaded_vehicle_ids = self._known_vehicle_ids() - set(data)
 
             _LOGGER.debug("Successfully updated data for %d vehicles", len(data))
 
@@ -661,10 +671,13 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             )
 
             if self.config_entry.state is ConfigEntryState.LOADED and (
-                returning := self._removed_all_vehicle_ids.intersection(data)
+                returning := (
+                    self._removed_all_vehicle_ids | self._unloaded_vehicle_ids
+                ).intersection(data)
             ):
                 # Reload outside this refresh so every platform can register its entities again.
                 self._removed_all_vehicle_ids.difference_update(returning)
+                self._unloaded_vehicle_ids.difference_update(returning)
                 self._discovered_vehicles.update(returning)
                 self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
@@ -1093,6 +1106,20 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Return movement info for a vehicle."""
         return self._movement_info.get(vehicle_id, {})
 
+    def _known_vehicle_ids(self) -> set[str]:
+        """Return vehicle IDs currently owned by this config entry."""
+        if self._selected_vehicles is not None:
+            return set(self._selected_vehicles)
+        devices = dr.async_entries_for_config_entry(
+            dr.async_get(self.hass), self.config_entry.entry_id
+        )
+        return {
+            identifier.removeprefix("vehicle_")
+            for device in devices
+            for domain, identifier in device.identifiers
+            if domain == DOMAIN and identifier.startswith("vehicle_")
+        }
+
     async def _check_for_new_vehicles(self, vehicles: list[AutoPiVehicle]) -> None:
         """Check for new vehicles and initiate discovery flows.
 
@@ -1100,12 +1127,14 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             vehicles: List of all vehicles from the API
         """
         # With no selection the entry covers every vehicle. Those present at the first
-        # fetch get entities when the platforms load, so they are not new. One that
+        # fetch get entities when the platforms load, so they are not new. Existing
+        # devices retained from before a reload are already known too. One that
         # appears later has none until the entry reloads, so it is still offered.
         if not self._first_fetch_seen:
             self._first_fetch_seen = True
             if self._selected_vehicles is None:
                 self._discovered_vehicles.update(str(v.id) for v in vehicles)
+                self._discovered_vehicles.update(self._known_vehicle_ids())
 
         # Check if discovery is enabled
         if not self.config_entry.options.get(CONF_DISCOVERY_ENABLED, True):
@@ -1175,23 +1204,40 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Args:
             vehicles: List of all vehicles from the API
         """
+        # An empty response is not enough evidence to remove any vehicle.
+        if not vehicles:
+            _LOGGER.debug("Ignoring empty vehicle list when checking for removed vehicles")
+            return
+
         selected = self._selected_vehicles
         entry_id = self.config_entry.entry_id
-        if selected is None:
-            # An empty response is not enough evidence to remove every device.
-            if not vehicles:
-                return
-            devices = dr.async_entries_for_config_entry(dr.async_get(self.hass), entry_id)
-            known_vehicle_ids = {
-                identifier.removeprefix("vehicle_")
-                for device in devices
-                for domain, identifier in device.identifiers
-                if domain == DOMAIN and identifier.startswith("vehicle_")
-            }
-        else:
-            known_vehicle_ids = selected
+        known_vehicle_ids = self._known_vehicle_ids()
 
-        removed_vehicle_ids = known_vehicle_ids - {str(vehicle.id) for vehicle in vehicles}
+        missing_vehicle_ids = known_vehicle_ids - {str(vehicle.id) for vehicle in vehicles}
+
+        # Reset streaks for vehicles that returned or are no longer tracked.
+        for vehicle_id in list(self._missing_vehicle_counts):
+            if vehicle_id not in missing_vehicle_ids:
+                self._missing_vehicle_counts.pop(vehicle_id, None)
+
+        if not missing_vehicle_ids:
+            return
+
+        removed_vehicle_ids: set[str] = set()
+        for vehicle_id in missing_vehicle_ids:
+            count = self._missing_vehicle_counts.get(vehicle_id, 0) + 1
+            if count >= VEHICLE_REMOVAL_CONFIRMATION_REFRESHES:
+                removed_vehicle_ids.add(vehicle_id)
+                self._missing_vehicle_counts.pop(vehicle_id, None)
+            else:
+                self._missing_vehicle_counts[vehicle_id] = count
+                _LOGGER.debug(
+                    "Vehicle %s missing from API response (%d/%d consecutive refreshes)",
+                    vehicle_id,
+                    count,
+                    VEHICLE_REMOVAL_CONFIRMATION_REFRESHES,
+                )
+
         if not removed_vehicle_ids:
             return
 
@@ -1207,6 +1253,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 device_registry.async_remove_device(device.id)
 
         self._discovered_vehicles -= removed_vehicle_ids
+        self._unloaded_vehicle_ids -= removed_vehicle_ids
         if selected is None:
             self._removed_all_vehicle_ids.update(removed_vehicle_ids)
             return

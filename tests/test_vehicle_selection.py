@@ -97,6 +97,13 @@ async def test_upgrade_keeps_what_an_entry_covers(
     assert _covered(entry) == covered
 
 
+async def _confirm_vehicle_absence(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Refresh three consecutive times to confirm a missing vehicle's removal."""
+    for _ in range(3):
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+
 async def test_removing_the_last_selected_vehicle_covers_none(
     hass: HomeAssistant, client: Mock, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -105,8 +112,7 @@ async def test_removing_the_last_selected_vehicle_covers_none(
     assert _covered(entry) == {FIRST}
 
     client.get_vehicles.return_value = [_vehicle(SECOND, DEVICES[1])]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
     assert _covered(entry) == set()
 
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -159,8 +165,7 @@ async def test_returning_vehicle_restores_entities_once(
     assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
 
     client.get_vehicles.return_value = [vehicles[1]]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
     without_first = {key: value for key, value in before.items() if not key.startswith(prefix)}
     assert entity_ids() == without_first
     assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is None
@@ -210,8 +215,7 @@ async def test_returning_vehicle_after_entry_reload(
     before = vehicle_entities()
     assert f"{prefix}vehicle" in before
     client.get_vehicles.return_value = [vehicles[1]]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
     assert not vehicle_entities()
 
     saved_data = dict(entry.data)
@@ -268,8 +272,7 @@ async def test_removal_and_fetch_failures_log_no_ids(
     entry = await _set_up(hass, [FIRST, SECOND], 0)
 
     client.get_vehicles.return_value = [unnamed]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await _confirm_vehicle_absence(hass, entry)
 
     for expected in (
         "Failed to fetch events",
@@ -280,3 +283,265 @@ async def test_removal_and_fetch_failures_log_no_ids(
     ):
         assert expected in caplog.text
     _assert_no_ids_above_debug(caplog)
+
+
+async def _set_up_entry(
+    hass: HomeAssistant,
+    *,
+    scoped: bool,
+    discovery_enabled: bool = True,
+) -> MockConfigEntry:
+    """Set up a current-version entry covering either selected or all vehicles."""
+    data: dict[str, str | list[str]] = {"api_key": "test_key"}
+    if scoped:
+        data[CONF_SELECTED_VEHICLES] = [FIRST, SECOND]
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=data,
+        minor_version=2,
+        options={CONF_DISCOVERY_ENABLED: discovery_enabled},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _entry_entity_ids(hass: HomeAssistant, entry_id: str) -> dict[str, str]:
+    """Return unique_id -> entity_id mapping for a config entry."""
+    registry = er.async_get(hass)
+    return {
+        entity.unique_id: entity.entity_id
+        for entity in er.async_entries_for_config_entry(registry, entry_id)
+    }
+
+
+@pytest.mark.parametrize("scoped", [False, True], ids=["all", "scoped"])
+async def test_vehicle_missing_once_then_returning_keeps_device_and_entities(
+    hass: HomeAssistant, client: Mock, scoped: bool
+) -> None:
+    """A single refresh omitting a vehicle keeps its device, entities, and selection."""
+    vehicles = client.get_vehicles.return_value
+    entry = await _set_up_entry(hass, scoped=scoped)
+
+    devices = dr.async_get(hass)
+    identifier = (DOMAIN, f"vehicle_{FIRST}")
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+    before = _entry_entity_ids(hass, entry.entry_id)
+    assert f"{prefix}vehicle" in before
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
+
+    # Missing once must not delete device, entities, or saved selection.
+    client.get_vehicles.return_value = [vehicles[1]]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
+    assert _entry_entity_ids(hass, entry.entry_id) == before
+    if scoped:
+        assert set(entry.data[CONF_SELECTED_VEHICLES]) == {FIRST, SECOND}
+    else:
+        assert CONF_SELECTED_VEHICLES not in entry.data
+
+    # Returning on the next refresh restores availability without discovery.
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
+    assert _entry_entity_ids(hass, entry.entry_id) == before
+    assert _covered(entry) == {FIRST, SECOND}
+    vehicle_state = hass.states.get(before[f"{prefix}vehicle"])
+    assert vehicle_state is not None
+    assert vehicle_state.state != "unavailable"
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    if scoped:
+        assert set(entry.data[CONF_SELECTED_VEHICLES]) == {FIRST, SECOND}
+
+
+@pytest.mark.parametrize("scoped", [False, True], ids=["all", "scoped"])
+async def test_empty_vehicle_list_ignores_removal(
+    hass: HomeAssistant, client: Mock, scoped: bool
+) -> None:
+    """Empty vehicle lists never remove devices, entities, or saved selections."""
+    vehicles = client.get_vehicles.return_value
+    entry = await _set_up_entry(hass, scoped=scoped)
+
+    devices = dr.async_get(hass)
+    first_id = (DOMAIN, f"vehicle_{FIRST}")
+    second_id = (DOMAIN, f"vehicle_{SECOND}")
+    before = _entry_entity_ids(hass, entry.entry_id)
+
+    client.get_vehicles.return_value = []
+    for _ in range(4):
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is not None
+    assert devices.async_get_device_by_identifier(second_id, entry.entry_id) is not None
+    assert _entry_entity_ids(hass, entry.entry_id) == before
+    if scoped:
+        assert set(entry.data[CONF_SELECTED_VEHICLES]) == {FIRST, SECOND}
+    else:
+        assert CONF_SELECTED_VEHICLES not in entry.data
+
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert _covered(entry) == {FIRST, SECOND}
+    assert _entry_entity_ids(hass, entry.entry_id) == before
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+
+@pytest.mark.parametrize("scoped", [False, True], ids=["all", "scoped"])
+async def test_vehicle_removed_only_after_consecutive_missing_refreshes(
+    hass: HomeAssistant, client: Mock, scoped: bool
+) -> None:
+    """Confirm removal only after three consecutive non-empty absences."""
+    vehicles = client.get_vehicles.return_value
+    entry = await _set_up_entry(hass, scoped=scoped)
+
+    devices = dr.async_get(hass)
+    first_id = (DOMAIN, f"vehicle_{FIRST}")
+    second_id = (DOMAIN, f"vehicle_{SECOND}")
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+    before = _entry_entity_ids(hass, entry.entry_id)
+    without_first = {key: value for key, value in before.items() if not key.startswith(prefix)}
+
+    # Missing twice is not yet confirmed.
+    client.get_vehicles.return_value = [vehicles[1]]
+    for _ in range(2):
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is not None
+        assert _entry_entity_ids(hass, entry.entry_id) == before
+
+    # Returning resets the absence counter.
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert _covered(entry) == {FIRST, SECOND}
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    # Missing twice again after reset still keeps the vehicle.
+    client.get_vehicles.return_value = [vehicles[1]]
+    for _ in range(2):
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is not None
+        assert _entry_entity_ids(hass, entry.entry_id) == before
+
+    # An empty list does not count toward confirmation or trigger removal.
+    client.get_vehicles.return_value = []
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is not None
+    assert _entry_entity_ids(hass, entry.entry_id) == before
+
+    # Third non-empty refresh omitting the vehicle confirms removal.
+    client.get_vehicles.return_value = [vehicles[1]]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is None
+    assert devices.async_get_device_by_identifier(second_id, entry.entry_id) is not None
+    assert _entry_entity_ids(hass, entry.entry_id) == without_first
+    if scoped:
+        assert entry.data[CONF_SELECTED_VEHICLES] == [SECOND]
+    else:
+        assert CONF_SELECTED_VEHICLES not in entry.data
+
+
+@pytest.mark.parametrize(
+    "initial_response",
+    [[1], []],
+    ids=["omitted_one", "empty_initial"],
+)
+async def test_selected_vehicle_missing_during_initial_refresh_restores_on_return(
+    hass: HomeAssistant, client: Mock, initial_response: list[int]
+) -> None:
+    """Restore entities for a selected vehicle absent at setup, without spurious reloads."""
+    vehicles = client.get_vehicles.return_value
+    client.get_vehicles.return_value = [vehicles[index] for index in initial_response]
+    client.get_trips.return_value = (1, [])
+
+    entry = await _set_up_entry(hass, scoped=True)
+    devices = dr.async_get(hass)
+    first_id = (DOMAIN, f"vehicle_{FIRST}")
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+
+    assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is None
+    assert f"{prefix}vehicle" not in _entry_entity_ids(hass, entry.entry_id)
+    assert set(entry.data[CONF_SELECTED_VEHICLES]) == {FIRST, SECOND}
+
+    # Returning on refresh 2 before confirmation restores its device and entities.
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert devices.async_get_device_by_identifier(first_id, entry.entry_id) is not None
+    restored = _entry_entity_ids(hass, entry.entry_id)
+    assert {
+        f"{prefix}{suffix}" for suffix in ("vehicle", "events", "tracker", "movement", "trip_count")
+    } <= restored.keys()
+    vehicle_state = hass.states.get(restored[f"{prefix}vehicle"])
+    assert vehicle_state is not None
+    assert vehicle_state.state != "unavailable"
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert set(entry.data[CONF_SELECTED_VEHICLES]) == {FIRST, SECOND}
+
+    # A vehicle already present at setup that misses one refresh and returns must not reload.
+    loaded_coordinator = entry.runtime_data.coordinator
+    with patch.object(
+        hass.config_entries,
+        "async_schedule_reload",
+        wraps=hass.config_entries.async_schedule_reload,
+    ) as schedule_reload:
+        client.get_vehicles.return_value = [vehicles[1]]
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        client.get_vehicles.return_value = vehicles
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    schedule_reload.assert_not_called()
+    assert entry.runtime_data.coordinator is loaded_coordinator
+    assert _entry_entity_ids(hass, entry.entry_id) == restored
+    vehicle_state = hass.states.get(restored[f"{prefix}vehicle"])
+    assert vehicle_state is not None
+    assert vehicle_state.state != "unavailable"
+
+
+@pytest.mark.parametrize("scoped", [False, True], ids=["all", "scoped"])
+async def test_vehicle_missing_during_reload_restores_on_return(
+    hass: HomeAssistant, client: Mock, scoped: bool
+) -> None:
+    """Restore unavailable entities when a retained vehicle is absent during reload."""
+    vehicles = client.get_vehicles.return_value
+    entry = await _set_up_entry(hass, scoped=scoped)
+
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+    before = _entry_entity_ids(hass, entry.entry_id)
+    assert f"{prefix}vehicle" in before
+
+    # Reload while FIRST is temporarily absent from the API response.
+    client.get_vehicles.return_value = [vehicles[1]]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    missing_state = hass.states.get(before[f"{prefix}vehicle"])
+    assert missing_state is not None
+    assert missing_state.state == "unavailable"
+
+    # Returning on refresh 2 restores FIRST's entities without starting discovery.
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert _entry_entity_ids(hass, entry.entry_id) == before
+    restored_state = hass.states.get(before[f"{prefix}vehicle"])
+    assert restored_state is not None
+    assert restored_state.state != "unavailable"
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)

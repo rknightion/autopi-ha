@@ -600,13 +600,13 @@ async def test_all_vehicles_entry_offers_only_vehicles_without_entities(
 
 @pytest.mark.parametrize(
     ("select_vehicles", "empty_response"),
-    [(False, False), (False, True), (True, False)],
-    ids=["all-drop", "all-empty", "selected-drop"],
+    [(False, False), (False, True), (True, False), (True, True)],
+    ids=["all-drop", "all-empty", "selected-drop", "selected-empty"],
 )
 async def test_vehicle_refresh_removes_only_stale_devices(
     hass, mock_client, mock_vehicle, select_vehicles, empty_response
 ):
-    """A poll removes only this entry's missing vehicles and their entities."""
+    """Confirmed absence removes only this entry's missing vehicles; empty lists remove none."""
     kept = replace(mock_vehicle, id=789, name="Kept Vehicle", devices=[])
     mock_client.get_vehicles.return_value = [mock_vehicle, kept]
     mock_client.get_data_fields.return_value = {}
@@ -646,9 +646,11 @@ async def test_vehicle_refresh_removes_only_stale_devices(
         assert stale_entities
 
         mock_client.get_vehicles.return_value = [] if empty_response else [kept]
-        async_fire_time_changed(hass, datetime.now(UTC) + timedelta(minutes=1))
-        await hass.async_block_till_done(wait_background_tasks=True)
-        assert mock_client.get_vehicles.await_count >= 2
+        now = datetime.now(UTC)
+        for minute in (1, 2, 3):
+            async_fire_time_changed(hass, now + timedelta(minutes=minute))
+            await hass.async_block_till_done(wait_background_tasks=True)
+        assert mock_client.get_vehicles.await_count >= 4
 
     if empty_response:
         assert devices.async_get(stale.id) is not None
@@ -668,7 +670,10 @@ async def test_vehicle_refresh_removes_only_stale_devices(
     assert devices.async_get(other_device.id) is not None
     assert entities.async_get(other_entity.entity_id) == other_entity
     if select_vehicles:
-        assert entry.data[CONF_SELECTED_VEHICLES] == [str(kept.id)]
+        expected_selected = (
+            {str(mock_vehicle.id), str(kept.id)} if empty_response else {str(kept.id)}
+        )
+        assert set(entry.data[CONF_SELECTED_VEHICLES]) == expected_selected
     else:
         assert CONF_SELECTED_VEHICLES not in entry.data
 
