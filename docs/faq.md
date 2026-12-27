@@ -13,7 +13,8 @@ This page answers common questions about the AutoPi Home Assistant integration.
 
 ### How do I install it?
 
-With HACS, or by hand. See [Installation](installation.md).
+Use the [Marketplace](installation.md#marketplace-installation) or
+[install AutoPi manually](installation.md#manual-installation).
 
 ### Where do I get an API token?
 

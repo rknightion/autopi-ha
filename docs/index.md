@@ -12,17 +12,15 @@ connection.
 
 ## Quickstart
 
-Install through HACS, then add the integration:
+Check the [minimum Home Assistant version](installation.md#system-requirements) before you start.
 
-1. Open **HACS** in Home Assistant, go to **Integrations**, search for **AutoPi**
-   and install it. Restart Home Assistant.
-2. Get an API token from [AutoPi Cloud](https://my.autopi.io) under **Account Settings** →
+1. Get an API token from [AutoPi Cloud](https://my.autopi.io) under **Account Settings** →
    **API Tokens**.
-3. In Home Assistant go to **Settings → Devices & Services → Add Integration**,
-   search for **AutoPi**, and enter the token.
-4. Select your vehicles. All of them are selected to start with.
-
-HACS enforces the [minimum Home Assistant version](installation.md#system-requirements).
+2. In **Settings > Marketplace**, [install AutoPi](installation.md#marketplace-installation)
+   and restart Home Assistant if prompted.
+3. If setup did not open, go to
+   **Settings > Devices & services > Add integration** and search for **AutoPi**.
+4. Enter your token and select your vehicles. All of them are selected to start with.
 
 ## What you get
 
