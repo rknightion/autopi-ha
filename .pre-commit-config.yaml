@@ -160,7 +160,11 @@ repos:
     rev: 768c4b6a5c6fd9a85bff89435fa4750dd2d814fa # v2.0.0-rc.17
     hooks:
     -   id: betterleaks
-        entry: bash -o pipefail -c 'git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ -- . ":(exclude).secrets.baseline" | betterleaks stdin --git-diff --redact'
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit, pre-merge-commit, pre-push, manual]
+        exclude: ^\.secrets\.baseline$
+        entry: bash -o pipefail -c 'if [ -n "${GIT_INDEX_FILE:-}" ] && [ -n "${GIT_AUTHOR_DATE:-}" ]; then git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ -- "$@" | betterleaks stdin --git-diff --redact; else betterleaks fs --redact -- "$@"; fi' _
 
 # Global excludes (your existing excludes are good)
 exclude: |
