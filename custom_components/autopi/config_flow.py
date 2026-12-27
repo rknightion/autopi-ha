@@ -46,9 +46,11 @@ from .exceptions import (
     AutoPiAuthenticationError,
     AutoPiConnectionError,
     AutoPiError,
+    AutoPiInvalidBaseURLError,
     AutoPiRateLimitError,
 )
 from .types import AutoPiVehicle
+from .url import validate_base_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,6 +73,7 @@ async def _validate_api_connection(
     parse_vehicles: bool = True,
 ) -> list[AutoPiVehicle]:
     """Validate an AutoPi API key and optionally return available vehicles."""
+    validated_base_url = validate_base_url(base_url)
     session = async_get_clientsession(hass)
 
     headers = {
@@ -79,7 +82,7 @@ async def _validate_api_connection(
         "Accept": "application/json",
     }
 
-    url = f"{base_url}{VEHICLE_PROFILE_ENDPOINT}"
+    url = f"{validated_base_url}{VEHICLE_PROFILE_ENDPOINT}"
 
     _LOGGER.debug("Testing API connection to %s", url)
 
@@ -88,6 +91,7 @@ async def _validate_api_connection(
             url,
             headers=headers,
             timeout=aiohttp.ClientTimeout(total=30),
+            allow_redirects=False,
         ) as response:
             if response.status == 401:
                 raise AutoPiAuthenticationError("Invalid API key")
@@ -98,9 +102,17 @@ async def _validate_api_connection(
                     status_code=response.status,
                 )
 
+            if 300 <= response.status < 400:
+                _LOGGER.error("API returned unexpected redirect status %d", response.status)
+                raise AutoPiConnectionError(f"API returned redirect status {response.status}")
+
             if response.status != 200:
                 text = await response.text()
-                _LOGGER.error("API returned status %d: %s", response.status, text)
+                _LOGGER.error(
+                    "API returned status %d (%d characters)",
+                    response.status,
+                    len(text),
+                )
                 raise AutoPiAPIError(
                     f"API returned status {response.status}",
                     status_code=response.status,
@@ -121,9 +133,12 @@ async def _validate_api_connection(
                 for vehicle_data in data.get("results", [])
             ]
 
+    except AutoPiError:
+        raise
     except (aiohttp.ClientError, TimeoutError) as err:
-        _LOGGER.exception("Connection error")
-        raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {err}") from err
+        reason = type(err).__name__
+        _LOGGER.error("Connection error during API test: %s", reason)
+        raise AutoPiConnectionError(f"Failed to connect to AutoPi API: {reason}") from None
     except Exception:
         _LOGGER.exception("Unexpected error during API test")
         raise
@@ -131,6 +146,9 @@ async def _validate_api_connection(
 
 def _map_api_error(err: AutoPiError, *, context: str) -> str:
     """Map a known AutoPi error to a config/options flow error key."""
+    if isinstance(err, AutoPiInvalidBaseURLError):
+        _LOGGER.warning("Rejected invalid API base URL during %s", context)
+        return "invalid_base_url"
     if isinstance(err, AutoPiAuthenticationError):
         _LOGGER.warning("Authentication failed during %s", context)
         return "invalid_auth"
@@ -189,28 +207,34 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             self._api_key = user_input[CONF_API_KEY]
-            self._base_url = user_input.get(CONF_BASE_URL, DEFAULT_BASE_URL)
-
-            _LOGGER.debug("Testing API connection with provided credentials")
+            raw_base_url = user_input.get(CONF_BASE_URL, DEFAULT_BASE_URL)
 
             try:
-                # Test the API connection and get vehicles
-                vehicles = await self._test_api_connection()
+                self._base_url = validate_base_url(raw_base_url)
+            except AutoPiInvalidBaseURLError:
+                _LOGGER.warning("Rejected invalid API base URL")
+                errors[CONF_BASE_URL] = "invalid_base_url"
+            else:
+                _LOGGER.debug("Testing API connection with provided credentials")
 
-                if not vehicles:
-                    _LOGGER.warning("No vehicles found in AutoPi account")
-                    return self.async_abort(reason="no_vehicles")
+                try:
+                    # Test the API connection and get vehicles
+                    vehicles = await self._test_api_connection()
 
-                self._vehicles = vehicles
+                    if not vehicles:
+                        _LOGGER.warning("No vehicles found in AutoPi account")
+                        return self.async_abort(reason="no_vehicles")
 
-                # If we have vehicles, proceed to vehicle selection
-                return await self.async_step_select_vehicles()
+                    self._vehicles = vehicles
 
-            except AutoPiError as err:
-                errors["base"] = _map_api_error(err, context="API connection test")
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected error during API connection test")
-                errors["base"] = "unknown"
+                    # If we have vehicles, proceed to vehicle selection
+                    return await self.async_step_select_vehicles()
+
+                except AutoPiError as err:
+                    errors["base"] = _map_api_error(err, context="API connection test")
+                except Exception:  # pylint: disable=broad-except
+                    _LOGGER.exception("Unexpected error during API connection test")
+                    errors["base"] = "unknown"
 
         # Show the form
         return self.async_show_form(
@@ -286,6 +310,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             List of available vehicles
 
         Raises:
+            AutoPiInvalidBaseURLError: If base URL is invalid
             AutoPiAuthenticationError: If authentication fails
             AutoPiRateLimitError: If API rate limit is exceeded
             AutoPiConnectionError: If connection fails
@@ -378,11 +403,14 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="vehicle_added")
             else:
                 # No existing entry - create new one with just this vehicle
+                base_url = validate_base_url(
+                    self._discovered_vehicle.get("base_url", DEFAULT_BASE_URL)
+                )
                 return self.async_create_entry(
                     title=DEFAULT_NAME,
                     data={
                         CONF_API_KEY: self._discovered_vehicle["api_key"],
-                        CONF_BASE_URL: self._discovered_vehicle["base_url"],
+                        CONF_BASE_URL: base_url,
                         CONF_SELECTED_VEHICLES: [vehicle_id],
                         CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL_MINUTES,
                     },
@@ -418,9 +446,10 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # Get the existing config entry
             existing_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
             if existing_entry:
-                self._base_url = existing_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL)
+                raw_base_url = existing_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL)
 
                 try:
+                    self._base_url = validate_base_url(raw_base_url)
                     # Test the new API key
                     vehicles = await self._test_api_connection()
 

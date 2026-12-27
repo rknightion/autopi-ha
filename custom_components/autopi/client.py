@@ -57,6 +57,7 @@ from .types import (
     SimplifiedEvent,
     TripsResponse,
 )
+from .url import validate_base_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ class AutoPiClient:
         """
         self._session = session
         self._api_key = api_key
-        self._base_url = base_url.rstrip("/")
+        self._base_url = validate_base_url(base_url)
         self._headers = {
             "Authorization": f"APIToken {api_key}",
             "User-Agent": USER_AGENT,
@@ -723,7 +724,8 @@ class AutoPiClient:
             AutoPiConnectionError: If connection fails
             AutoPiAPIError: If API returns an error
         """
-        url = f"{self._base_url}{endpoint}"
+        base_url = validate_base_url(self._base_url)
+        url = f"{base_url}{endpoint}"
         # Messages name the path with numeric ids masked, never the URL or query
         safe_endpoint = re.sub(r"/\d+(?=/)", "/<id>", endpoint)
 
@@ -748,15 +750,28 @@ class AutoPiClient:
                 json=data,
                 params=params,
                 timeout=ClientTimeout(total=DEFAULT_TIMEOUT),
+                allow_redirects=False,
             ) as response:
-                response_text = await response.text()
-
                 _LOGGER.debug(
                     "Received response with status %d for %s %s",
                     response.status,
                     method,
                     safe_endpoint,
                 )
+
+                if 300 <= response.status < 400:
+                    _LOGGER.error(
+                        "Unexpected redirect %d for %s %s",
+                        response.status,
+                        method,
+                        safe_endpoint,
+                    )
+                    raise AutoPiAPIError(
+                        f"Unexpected redirect: {response.status}",
+                        status_code=response.status,
+                    )
+
+                response_text = await response.text()
 
                 if response.status == 401:
                     _LOGGER.error("Authentication failed: Invalid API key")
@@ -784,7 +799,7 @@ class AutoPiClient:
                     raise AutoPiAPIError(
                         f"Server error: {response.status}",
                         status_code=response.status,
-                        data={"response": response_text},
+                        data={"response_length": len(response_text)},
                     )
 
                 if response.status >= 400:
@@ -797,7 +812,7 @@ class AutoPiClient:
                     raise AutoPiAPIError(
                         f"Client error: {response.status}",
                         status_code=response.status,
-                        data={"response": response_text},
+                        data={"response_length": len(response_text)},
                     )
 
                 if response.status == 204:
@@ -815,7 +830,7 @@ class AutoPiClient:
                     )
                     raise AutoPiAPIError(
                         "Invalid JSON response from API",
-                        data={"response": response_text},
+                        data={"response_length": len(response_text)},
                     ) from None
 
         except AutoPiError:

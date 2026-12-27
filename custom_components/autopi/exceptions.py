@@ -9,6 +9,10 @@ class AutoPiError(Exception):
     """Base exception for all AutoPi integration errors."""
 
 
+class AutoPiInvalidBaseURLError(AutoPiError, ValueError):
+    """Exception raised when the configured AutoPi API base URL is invalid."""
+
+
 class AutoPiAuthenticationError(AutoPiError):
     """Exception raised when authentication fails."""
 
