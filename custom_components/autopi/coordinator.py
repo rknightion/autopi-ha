@@ -17,6 +17,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .client import AutoPiClient
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 from .const import (
@@ -92,6 +94,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         config_entry: ConfigEntry,
         *,
         removed_vehicle_ids: set[str] | None = None,
+        on_removed_vehicles_changed: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         """Initialize the coordinator.
 
@@ -99,6 +102,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             hass: Home Assistant instance
             config_entry: Configuration entry for this integration
             removed_vehicle_ids: Pending all-vehicle removals shared across entry reloads
+            on_removed_vehicles_changed: Async callback to persist pending removals
         """
         self.config_entry = config_entry
         self._client: AutoPiClient | None = None
@@ -167,6 +171,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         self._unloaded_vehicle_ids: set[str] = set()
         self._missing_vehicle_counts: dict[str, int] = {}
+        self._on_removed_vehicles_changed = on_removed_vehicles_changed
         self._first_fetch_seen = False
 
         # Get configured interval from options or use default
@@ -676,9 +681,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 ).intersection(data)
             ):
                 # Reload outside this refresh so every platform can register its entities again.
+                removed_returning = bool(self._removed_all_vehicle_ids.intersection(returning))
                 self._removed_all_vehicle_ids.difference_update(returning)
                 self._unloaded_vehicle_ids.difference_update(returning)
                 self._discovered_vehicles.update(returning)
+                if removed_returning and self._on_removed_vehicles_changed is not None:
+                    await self._on_removed_vehicles_changed()
                 self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
             return data
@@ -1260,7 +1268,13 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._discovered_vehicles -= removed_vehicle_ids
         self._unloaded_vehicle_ids -= removed_vehicle_ids
         if selected is None:
+            before_count = len(self._removed_all_vehicle_ids)
             self._removed_all_vehicle_ids.update(removed_vehicle_ids)
+            if (
+                self._on_removed_vehicles_changed is not None
+                and len(self._removed_all_vehicle_ids) != before_count
+            ):
+                await self._on_removed_vehicles_changed()
             return
 
         selected -= removed_vehicle_ids

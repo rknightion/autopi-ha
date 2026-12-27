@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util.hass_dict import HassKey
 
@@ -25,6 +28,7 @@ from .const import (
     CONF_UPDATE_INTERVAL_FAST,
     DEFAULT_BASE_URL,
     DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
+    DOMAIN,
     PLATFORMS,
 )
 from .coordinator import (
@@ -36,8 +40,78 @@ from .types import AutoPiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
 
-# Pending removals outlive a coordinator, but are not config or user selection.
-_REMOVED_VEHICLES: HassKey[dict[str, set[str]]] = HassKey("autopi_removed_vehicles")
+_REMOVED_VEHICLES_STORAGE_VERSION = 1
+_REMOVED_VEHICLES_STORAGE_KEY = f"{DOMAIN}.removed_vehicles"
+
+
+@dataclass
+class _RemovedVehiclesState:
+    """Pending all-vehicle removals persisted across restarts."""
+
+    store: Store[dict[str, list[str]]]
+    by_entry: dict[str, set[str]] = field(default_factory=dict)
+    loaded: bool = False
+    load_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    save_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+# Pending removals outlive a coordinator and HA restarts, but are not config or user selection.
+_REMOVED_VEHICLES: HassKey[_RemovedVehiclesState] = HassKey("autopi_removed_vehicles")
+
+
+def _get_removed_vehicles_state(hass: HomeAssistant) -> _RemovedVehiclesState:
+    """Return the per-Home-Assistant removed-vehicles state holder."""
+    state = hass.data.get(_REMOVED_VEHICLES)
+    if state is None:
+        state = _RemovedVehiclesState(
+            store=Store[dict[str, list[str]]](
+                hass,
+                _REMOVED_VEHICLES_STORAGE_VERSION,
+                _REMOVED_VEHICLES_STORAGE_KEY,
+            )
+        )
+        hass.data[_REMOVED_VEHICLES] = state
+    return state
+
+
+async def _async_ensure_removed_vehicles_loaded(state: _RemovedVehiclesState) -> None:
+    """Load persisted pending removals once per Home Assistant startup."""
+    if state.loaded:
+        return
+    async with state.load_lock:
+        if state.loaded:
+            return
+        try:
+            raw = await state.store.async_load()
+        except (HomeAssistantError, OSError, ValueError, TypeError) as err:
+            _LOGGER.warning("Failed to load removed vehicles from storage: %s", err)
+            raw = None
+        if isinstance(raw, dict):
+            for entry_id, vehicle_ids in raw.items():
+                if isinstance(entry_id, str) and isinstance(vehicle_ids, list):
+                    cleaned = {
+                        str(vehicle_id) for vehicle_id in vehicle_ids if vehicle_id is not None
+                    }
+                    if cleaned:
+                        state.by_entry[entry_id] = cleaned
+        state.loaded = True
+
+
+async def _async_save_removed_vehicles(state: _RemovedVehiclesState) -> None:
+    """Persist pending removals across restarts, removing empty storage."""
+    async with state.save_lock:
+        payload = {
+            entry_id: sorted(vehicle_ids)
+            for entry_id, vehicle_ids in state.by_entry.items()
+            if vehicle_ids
+        }
+        try:
+            if payload:
+                await state.store.async_save(payload)
+            else:
+                await state.store.async_remove()
+        except (HomeAssistantError, OSError) as err:
+            _LOGGER.warning("Failed to save removed vehicles to storage: %s", err)
 
 
 # Suppress verbose logging from third-party libraries
@@ -226,16 +300,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> bo
         entry.domain,
     )
 
-    removed_by_entry = hass.data.setdefault(_REMOVED_VEHICLES, {})
+    removed_state = _get_removed_vehicles_state(hass)
+    await _async_ensure_removed_vehicles_loaded(removed_state)
     if entry.data.get(CONF_SELECTED_VEHICLES) is None:
-        removed_vehicle_ids = removed_by_entry.setdefault(entry.entry_id, set())
+        removed_vehicle_ids = removed_state.by_entry.setdefault(entry.entry_id, set())
     else:
-        removed_by_entry.pop(entry.entry_id, None)
         removed_vehicle_ids = set()
+        if removed_state.by_entry.pop(entry.entry_id, None):
+            await _async_save_removed_vehicles(removed_state)
+
+    async def _save_removed_vehicles() -> None:
+        await _async_save_removed_vehicles(removed_state)
 
     # Create the base coordinator for vehicle data
     _LOGGER.debug("Creating base vehicle data coordinator")
-    coordinator = AutoPiDataUpdateCoordinator(hass, entry, removed_vehicle_ids=removed_vehicle_ids)
+    coordinator = AutoPiDataUpdateCoordinator(
+        hass,
+        entry,
+        removed_vehicle_ids=removed_vehicle_ids,
+        on_removed_vehicles_changed=_save_removed_vehicles,
+    )
 
     # Perform initial data fetch
     try:
@@ -302,7 +386,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> bo
 
     # Set up platforms. A pending vehicle already present at setup needs no extra reload.
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    removed_vehicle_ids.difference_update(coordinator.data)
+    if coordinator.data and removed_vehicle_ids.intersection(coordinator.data):
+        removed_vehicle_ids.difference_update(coordinator.data)
+        await _async_save_removed_vehicles(removed_state)
 
     # Register update listener for options
     entry.async_on_unload(entry.add_update_listener(async_update_options))
@@ -378,5 +464,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> b
 
 async def async_remove_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> None:
     """Forget pending removals when Home Assistant deletes the config entry."""
-    if removed_by_entry := hass.data.get(_REMOVED_VEHICLES):
-        removed_by_entry.pop(entry.entry_id, None)
+    removed_state = _get_removed_vehicles_state(hass)
+    await _async_ensure_removed_vehicles_loaded(removed_state)
+    if removed_state.by_entry.pop(entry.entry_id, None):
+        await _async_save_removed_vehicles(removed_state)
