@@ -44,8 +44,11 @@ Each vehicle in your AutoPi account is registered as a Home Assistant device. Te
 
 ```bash
 wget -O autopi.zip https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip
+gh attestation verify autopi.zip --repo rknightion/autopi-ha
 unzip autopi.zip -d /config/custom_components/autopi/
 ```
+
+See [Installation](https://m7kni.io/autopi-ha/installation/#verify-the-release-archive) for offline bundle (`autopi.zip.intoto.jsonl`) and SHA-256 checksum (`autopi.zip.sha256`) verification commands.
 
 Restart Home Assistant after extracting `custom_components/autopi`.
 
