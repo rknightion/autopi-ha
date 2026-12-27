@@ -130,7 +130,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Diagnostic data
         self._vehicle_diagnostics: dict[str, dict[str, Any]] = {}
         self._vehicle_dtcs: dict[str, list[DtcEntry]] = {}
-        self._last_dtc_ids: dict[str, str] = {}
+        self._last_dtc_ids: dict[str, str | None] = {}
         self._dtc_read_failed: set[str] = set()
 
         # Geofence summary per vehicle
@@ -848,6 +848,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
     def _process_new_dtc_events(self, vehicle_id: str, dtcs: list[DtcEntry]) -> None:
         """Process new DTC entries and fire events."""
         if not dtcs:
+            if vehicle_id not in self._last_dtc_ids:
+                _LOGGER.debug(
+                    "Initial DTC fetch for vehicle %s: no DTCs present",
+                    vehicle_id,
+                )
+            self._last_dtc_ids[vehicle_id] = None
             return
 
         latest = max(
@@ -856,8 +862,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         dtc_id = f"{latest.code}:{latest.occurred_at}"
 
-        last_dtc_id = self._last_dtc_ids.get(vehicle_id)
-        if last_dtc_id is None:
+        if vehicle_id not in self._last_dtc_ids:
             self._last_dtc_ids[vehicle_id] = dtc_id
             _LOGGER.debug(
                 "Initial DTC fetch for vehicle %s: skipping event firing",
@@ -865,7 +870,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             )
             return
 
-        if dtc_id != last_dtc_id:
+        if dtc_id != self._last_dtc_ids[vehicle_id]:
             self._fire_dtc_event(vehicle_id, latest)
             self._last_dtc_ids[vehicle_id] = dtc_id
 
@@ -1045,7 +1050,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return int(self._vehicle_diagnostics[vehicle_id].get("count", 0))
         if obd_supported and vehicle_id in self._vehicle_dtcs:
             return len(self._vehicle_dtcs[vehicle_id])
-        return 0
+        return None
 
     def get_vehicle_last_dtc(self, vehicle_id: str) -> DtcEntry | None:
         """Return last DTC entry for a vehicle."""

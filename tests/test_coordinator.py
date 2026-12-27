@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.config_entries import SOURCE_REAUTH
+from homeassistant.const import STATE_UNKNOWN
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -1421,3 +1422,193 @@ class TestBaseCoordinatorAlertSummaryAndDiagnostics:
 
             assert mock_client.get_diagnostics.await_count == 1
             assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) == 0
+
+
+class TestDtcInitialStateAndEvents:
+    """Regression tests for issues #785 and #786 DTC initial state and events."""
+
+    @pytest.mark.parametrize("error", _TRANSIENT_ERRORS)
+    async def test_dtc_count_unknown_when_initial_dtc_and_diagnostics_fail(
+        self, hass, mock_client, mock_vehicle, error
+    ):
+        """When both initial DTC and diagnostics reads fail, count stays None/unknown until established."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_data_fields.return_value = {}
+        mock_client.get_trips = AsyncMock(return_value=(0, []))
+        mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+        mock_client.get_obd_dtcs.side_effect = error
+        mock_client.get_diagnostics.side_effect = error
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            entities = er.async_get(hass)
+            by_unique = {
+                e.unique_id: e.entity_id
+                for e in er.async_entries_for_config_entry(entities, entry.entry_id)
+            }
+            dtc_entity_id = by_unique[f"{entry.entry_id}_vehicle_{mock_vehicle.id}_dtc_count"]
+
+            base_coord = entry.runtime_data.coordinator
+            assert base_coord.get_vehicle_dtc_count(str(mock_vehicle.id)) is None
+            assert hass.states.get(dtc_entity_id).state == STATE_UNKNOWN
+
+            # Once DTC endpoint succeeds with an empty list, count becomes 0.
+            mock_client.get_obd_dtcs.side_effect = None
+            mock_client.get_obd_dtcs.return_value = []
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert base_coord.get_vehicle_dtc_count(str(mock_vehicle.id)) == 0
+            assert hass.states.get(dtc_entity_id).state == "0"
+
+    async def test_dtc_count_unknown_when_dtc_unsupported_or_no_device_and_diagnostics_unavailable(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """Return None when DTC is 404 and diagnostics fails, or DTC fails with no device."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_obd_dtcs.side_effect = AutoPiAPIError("Not found", status_code=404)
+        mock_client.get_diagnostics.side_effect = AutoPiAPIError("Server error", status_code=500)
+
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+            assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) is None
+
+        # Also verify non-404 DTC failure when vehicle has no primary device for fallback.
+        no_device_vehicle = replace(mock_vehicle, id=456, devices=[])
+        mock_client.get_vehicles.return_value = [no_device_vehicle]
+        mock_client.get_obd_dtcs.side_effect = AutoPiAPIError("Server error", status_code=500)
+
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+            assert coordinator.get_vehicle_dtc_count(str(no_device_vehicle.id)) is None
+
+    async def test_first_dtc_after_empty_initial_response_fires_event(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """An initial empty DTC poll marks initialization complete so the first subsequent DTC fires."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_data_fields.return_value = {}
+        mock_client.get_trips = AsyncMock(return_value=(0, []))
+        mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+        mock_client.get_obd_dtcs.return_value = []
+
+        fired_events = []
+        hass.bus.async_listen(f"{DOMAIN}_dtc_event", fired_events.append)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            entities = er.async_get(hass)
+            by_unique = {
+                e.unique_id: e.entity_id
+                for e in er.async_entries_for_config_entry(entities, entry.entry_id)
+            }
+            dtc_entity_id = by_unique[f"{entry.entry_id}_vehicle_{mock_vehicle.id}_dtc_count"]
+            dtc_event_entity_id = by_unique[f"{entry.entry_id}_vehicle_{mock_vehicle.id}_dtc_event"]
+
+            assert hass.states.get(dtc_entity_id).state == "0"
+            assert hass.states.get(dtc_event_entity_id).state == STATE_UNKNOWN
+            assert fired_events == []
+
+            # First DTC appears on a later poll: must fire an event.
+            occurred_at = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+            mock_client.get_obd_dtcs.return_value = [
+                DtcEntry(code="P0300", description="Random misfire", occurred_at=occurred_at)
+            ]
+            base_coord = entry.runtime_data.coordinator
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert len(fired_events) == 1
+            assert fired_events[0].data == {
+                "vehicle_id": str(mock_vehicle.id),
+                "dtc_code": "P0300",
+                "description": "Random misfire",
+                "occurred_at": occurred_at.isoformat(),
+            }
+            assert hass.states.get(dtc_entity_id).state == "1"
+            event_state = hass.states.get(dtc_event_entity_id)
+            assert event_state.attributes["event_type"] == "dtc"
+            assert event_state.attributes["dtc_code"] == "P0300"
+
+            # Same DTC on subsequent poll must not re-fire.
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+            assert len(fired_events) == 1
+
+            # Clearing DTCs and re-occurring later must fire again.
+            mock_client.get_obd_dtcs.return_value = []
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+            assert hass.states.get(dtc_entity_id).state == "0"
+            assert len(fired_events) == 1
+
+            mock_client.get_obd_dtcs.return_value = [
+                DtcEntry(code="P0300", description="Random misfire", occurred_at=occurred_at)
+            ]
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+            assert len(fired_events) == 2
+
+    async def test_initial_dtc_present_on_startup_does_not_fire_event(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """Existing DTCs on startup suppress the initial event and only fire on newer codes."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        occurred_1 = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
+        occurred_2 = datetime(2026, 1, 1, 11, 0, tzinfo=UTC)
+        initial_dtc = DtcEntry(code="P0101", description="MAF range", occurred_at=occurred_1)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        mock_client.get_data_fields.return_value = {}
+        mock_client.get_trips = AsyncMock(return_value=(0, []))
+        mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+        mock_client.get_obd_dtcs.return_value = [initial_dtc]
+
+        fired_events = []
+        hass.bus.async_listen(f"{DOMAIN}_dtc_event", fired_events.append)
+
+        with (
+            patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_client),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+            assert fired_events == []
+
+            base_coord = entry.runtime_data.coordinator
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+            assert fired_events == []
+
+            mock_client.get_obd_dtcs.return_value = [
+                initial_dtc,
+                DtcEntry(
+                    code="P0420",
+                    description="Catalyst efficiency",
+                    occurred_at=occurred_2,
+                ),
+            ]
+            await base_coord.async_refresh()
+            await hass.async_block_till_done()
+
+            assert len(fired_events) == 1
+            assert fired_events[0].data["dtc_code"] == "P0420"
