@@ -123,28 +123,31 @@ def validate_base_url(base_url: str) -> str:
             "API base URL must not contain backslashes, queries, or fragments"
         )
 
-    parsed = urlsplit(cleaned)
+    try:
+        parsed = urlsplit(cleaned)
+        username = parsed.username
+        password = parsed.password
+        port = parsed.port
+        hostname = parsed.hostname
+    except ValueError as err:
+        raise AutoPiInvalidBaseURLError("API base URL is malformed") from err
+
     if parsed.scheme != "https":
         raise AutoPiInvalidBaseURLError("API base URL must use the https scheme")
 
-    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+    if username is not None or password is not None or "@" in parsed.netloc:
         raise AutoPiInvalidBaseURLError("API base URL must not include embedded credentials")
 
     if "%" in parsed.netloc or parsed.netloc.endswith(":"):
         raise AutoPiInvalidBaseURLError("API base URL contains an invalid authority")
 
-    try:
-        port = parsed.port
-    except ValueError as err:
-        raise AutoPiInvalidBaseURLError("API base URL contains an invalid port") from err
-
     if port is not None and not 1 <= port <= 65535:
         raise AutoPiInvalidBaseURLError("API base URL port must be between 1 and 65535")
 
-    if parsed.hostname is None:
+    if hostname is None:
         raise AutoPiInvalidBaseURLError("API base URL must include a host")
 
-    normalized_host = _validate_and_normalize_host(parsed.hostname)
+    normalized_host = _validate_and_normalize_host(hostname)
 
     path = parsed.path.rstrip("/")
     if path:

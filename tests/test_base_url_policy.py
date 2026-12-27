@@ -23,7 +23,12 @@ from custom_components.autopi.const import (
     DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
     DOMAIN,
 )
-from custom_components.autopi.exceptions import AutoPiAPIError, AutoPiError
+from custom_components.autopi.exceptions import (
+    AutoPiAPIError,
+    AutoPiError,
+    AutoPiInvalidBaseURLError,
+)
+from custom_components.autopi.url import validate_base_url
 
 from .conftest import create_mock_aiohttp_response
 
@@ -80,6 +85,10 @@ INVALID_BASE_URLS = [
     pytest.param("https://api.autopi.example:99999", id="port-out-of-range"),
     pytest.param("https://api.autopi.example:0", id="port-zero"),
     pytest.param("https://api.autopi.example:", id="empty-port"),
+    pytest.param("https://[::1", id="unclosed-ipv6-bracket"),
+    pytest.param("https://[not-an-ip]", id="bracketed-non-ip"),
+    pytest.param("https://::1]", id="unopened-ipv6-bracket"),
+    pytest.param("https://[::1]foo", id="trailing-ipv6-host-garbage"),
     pytest.param("https://api.autopi.example/v1\r\nX-Test: 1", id="control-chars"),
     pytest.param("https://localhost", id="localhost"),
     pytest.param("https://api.localhost", id="localhost-subdomain"),
@@ -121,6 +130,21 @@ def test_client_accepts_valid_https_base_urls(
     """AutoPiClient accepts and normalizes valid public HTTPS base URLs."""
     client = AutoPiClient(mock_session, "test_api_key", raw_url)
     assert client._base_url == expected
+
+
+@pytest.mark.parametrize(
+    "malformed_url",
+    [
+        "https://[::1",
+        "https://[not-an-ip]",
+        "https://::1]",
+        "https://[::1]foo",
+    ],
+)
+def test_validate_base_url_translates_parse_errors(malformed_url: str) -> None:
+    """validate_base_url translates URL parsing failures into AutoPiInvalidBaseURLError."""
+    with pytest.raises(AutoPiInvalidBaseURLError):
+        validate_base_url(malformed_url)
 
 
 @pytest.mark.parametrize("invalid_url", INVALID_BASE_URLS)
@@ -201,6 +225,8 @@ async def test_config_flow_accepts_custom_https_base_url(
         "https://169.254.169.254",
         "https://autopi.local",
         "https://" + "account" + ":" + "value" + "@api.autopi.example",
+        "https://[::1",
+        "https://[not-an-ip]",
     ],
 )
 async def test_config_flow_user_rejects_invalid_base_url(
