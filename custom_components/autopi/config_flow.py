@@ -245,6 +245,39 @@ def _registered_vehicle_ids(hass: HomeAssistant, entry_id: str) -> set[str]:
     }
 
 
+async def _async_apply_entry_update(
+    hass: HomeAssistant,
+    entry: config_entries.ConfigEntry,
+    *,
+    data: dict[str, Any] | None = None,
+    options: dict[str, Any] | None = None,
+    reload_entry: bool,
+) -> None:
+    """Persist updated entry data/options and reload once when requested."""
+
+    def _update_entry() -> bool:
+        if data is not None and options is not None:
+            return hass.config_entries.async_update_entry(entry, data=data, options=options)
+        if data is not None:
+            return hass.config_entries.async_update_entry(entry, data=data)
+        if options is not None:
+            return hass.config_entries.async_update_entry(entry, options=options)
+        return False
+
+    if reload_entry and entry.state is ConfigEntryState.LOADED:
+        suppressed = hass.data.setdefault(RELOAD_SUPPRESS_LISTENER_KEY, set())
+        suppressed.add(entry.entry_id)
+        changed = _update_entry()
+        if not changed:
+            suppressed.discard(entry.entry_id)
+        await hass.config_entries.async_reload(entry.entry_id)
+        return
+
+    _update_entry()
+    if reload_entry:
+        await hass.config_entries.async_reload(entry.entry_id)
+
+
 class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for AutoPi."""
 
@@ -445,19 +478,17 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 elif vehicle_id not in selected_vehicles:
                     selected_vehicles = [*selected_vehicles, vehicle_id]
 
-                    # Update config entry
-                    self.hass.config_entries.async_update_entry(
+                    await _async_apply_entry_update(
+                        self.hass,
                         existing_entry,
                         data={
                             **existing_entry.data,
                             CONF_SELECTED_VEHICLES: selected_vehicles,
                         },
+                        reload_entry=True,
                     )
 
                     _LOGGER.debug("Added vehicle %s to existing AutoPi config entry", vehicle_id)
-
-                    # Reload the integration to pick up the new vehicle
-                    await self.hass.config_entries.async_reload(existing_entry.entry_id)
 
                 return self.async_abort(reason="vehicle_added")
             else:
@@ -513,16 +544,15 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vehicles = await self._test_api_connection()
 
                     if vehicles:
-                        # Update the config entry with the new API key
-                        self.hass.config_entries.async_update_entry(
+                        await _async_apply_entry_update(
+                            self.hass,
                             existing_entry,
                             data={
                                 **existing_entry.data,
                                 CONF_API_KEY: self._api_key,
                             },
+                            reload_entry=True,
                         )
-
-                        await self.hass.config_entries.async_reload(existing_entry.entry_id)
 
                         return self.async_abort(reason="reauth_successful")
                     else:
@@ -571,36 +601,6 @@ class AutoPiOptionsFlow(OptionsFlow):
                 "suppress_accel_when_stationary"
             ]
         return options_data
-
-    async def _async_apply_entry_update(
-        self,
-        new_data: dict[str, Any],
-        new_options: dict[str, Any],
-        *,
-        reload_entry: bool,
-    ) -> None:
-        """Persist updated entry data/options and reload once when requested."""
-        entry = self.config_entry
-        if reload_entry and entry.state is ConfigEntryState.LOADED:
-            suppressed = self.hass.data.setdefault(RELOAD_SUPPRESS_LISTENER_KEY, set())
-            suppressed.add(entry.entry_id)
-            changed = self.hass.config_entries.async_update_entry(
-                entry,
-                data=new_data,
-                options=new_options,
-            )
-            if not changed:
-                suppressed.discard(entry.entry_id)
-            await self.hass.config_entries.async_reload(entry.entry_id)
-            return
-
-        self.hass.config_entries.async_update_entry(
-            entry,
-            data=new_data,
-            options=new_options,
-        )
-        if reload_entry:
-            await self.hass.config_entries.async_reload(entry.entry_id)
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
@@ -721,7 +721,13 @@ class AutoPiOptionsFlow(OptionsFlow):
                     **self.config_entry.options,
                     **self._pending_options,
                 }
-                await self._async_apply_entry_update(new_data, new_options, reload_entry=True)
+                await _async_apply_entry_update(
+                    self.hass,
+                    self.config_entry,
+                    data=new_data,
+                    options=new_options,
+                    reload_entry=True,
+                )
                 return self.async_abort(reason="api_key_updated")
 
         return self.async_show_form(
@@ -795,9 +801,11 @@ class AutoPiOptionsFlow(OptionsFlow):
             }
             data_changed = new_data != dict(self.config_entry.data)
             if data_changed:
-                await self._async_apply_entry_update(
-                    new_data,
-                    new_options,
+                await _async_apply_entry_update(
+                    self.hass,
+                    self.config_entry,
+                    data=new_data,
+                    options=new_options,
                     reload_entry=self.config_entry.state is ConfigEntryState.LOADED,
                 )
 
