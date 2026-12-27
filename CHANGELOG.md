@@ -5,6 +5,66 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0](https://github.com/rknightion/autopi-ha/compare/v0.11.2...v0.12.0) (2026-12-27)
+
+
+### Features
+
+* **config-flow:** support in-place vehicle editing, preserve sibling options, guard duplicate entries, and sync translations ([#801](https://github.com/rknightion/autopi-ha/issues/801)) ([16349b0](https://github.com/rknightion/autopi-ha/commit/16349b01e25c7b095c5d58c354bb09217b330686))
+* **diagnostics:** add redacted allowlist config-entry diagnostics ([#769](https://github.com/rknightion/autopi-ha/issues/769)) ([78b8c78](https://github.com/rknightion/autopi-ha/commit/78b8c784f9c78c204ef6e4d262df76faf9a640e8))
+
+
+### Bug Fixes
+
+* **api:** validate HTTPS base URL and disable redirects in AutoPi client ([#791](https://github.com/rknightion/autopi-ha/issues/791)) ([0ea1b43](https://github.com/rknightion/autopi-ha/commit/0ea1b4391be2fc84727040ff1465324885f6c863))
+* **auth:** propagate reauthentication from secondary coordinators and mask API key fields ([#796](https://github.com/rknightion/autopi-ha/issues/796)) ([a667dd3](https://github.com/rknightion/autopi-ha/commit/a667dd3d940c4ab74d97483c7b183b985224ca19))
+* **config-flow:** add consistent HTTP/network error mapping and recovery guidance ([#782](https://github.com/rknightion/autopi-ha/issues/782)) ([59ebc9a](https://github.com/rknightion/autopi-ha/commit/59ebc9a9c72f7d233ffd3a914a23a25210308078))
+* **coordinator:** distinguish unknown DTC count and empty initial poll ([#794](https://github.com/rknightion/autopi-ha/issues/794)) ([0ade40f](https://github.com/rknightion/autopi-ha/commit/0ade40fcf7aa3fa1d1de5dde6cf3784ab09199cc))
+* **coordinator:** persist removed all-vehicle IDs across restarts ([#799](https://github.com/rknightion/autopi-ha/issues/799)) ([59cc28d](https://github.com/rknightion/autopi-ha/commit/59cc28dba3f2c95a9f5225ef065ea88bdc1e6248))
+* **coordinator:** require confirmed consecutive missing refreshes before removing vehicles ([#775](https://github.com/rknightion/autopi-ha/issues/775)) ([f1d36e5](https://github.com/rknightion/autopi-ha/commit/f1d36e560e7f6ab7291f78a2d3d225e4849c31e6))
+* **coordinator:** retain trip snapshots and raise UpdateFailed when all trip or position requests fail ([#771](https://github.com/rknightion/autopi-ha/issues/771)) ([3701c34](https://github.com/rknightion/autopi-ha/commit/3701c34c94e05f555d275034e319ce0582b8ffba))
+* **event:** read vehicle devices dynamically and require coordinator availability ([#777](https://github.com/rknightion/autopi-ha/issues/777)) ([b9e16bc](https://github.com/rknightion/autopi-ha/commit/b9e16bc162b480f08806409ac1860e41537ae3df))
+* let optional data recover and avoid duplicate startup polling ([#746](https://github.com/rknightion/autopi-ha/issues/746)) ([97300c0](https://github.com/rknightion/autopi-ha/commit/97300c08b52b799a14f60e563088e4449f9e093f))
+* match the local integration archive to the release layout ([#754](https://github.com/rknightion/autopi-ha/issues/754)) ([e5fe4ed](https://github.com/rknightion/autopi-ha/commit/e5fe4ed8696a6bf0f2b2fa2aef75d4dd7ff97a46))
+* **release:** preserve installation notes across reruns ([#742](https://github.com/rknightion/autopi-ha/issues/742)) ([847444e](https://github.com/rknightion/autopi-ha/commit/847444e40d245d487bf086c70649ad3cb2104c3d))
+* restore zeroed readings until fresh telemetry arrives ([#751](https://github.com/rknightion/autopi-ha/issues/751)) ([22a8f77](https://github.com/rknightion/autopi-ha/commit/22a8f77e2218e66927c4265d95d15bede62721db))
+
+
+### Performance Improvements
+
+* **coordinator:** drop unused fleet alert summary fetch and gate diagnostics on DTC fallback ([#779](https://github.com/rknightion/autopi-ha/issues/779)) ([cba4d75](https://github.com/rknightion/autopi-ha/commit/cba4d757004a9d9803973dbc937d4197efd14b9d))
+
+
+### Documentation
+
+* refresh documentation for changes since 1fbab19bac41 ([#787](https://github.com/rknightion/autopi-ha/issues/787)) ([70e6a29](https://github.com/rknightion/autopi-ha/commit/70e6a299a192accff2469d50286db5621ee9129b))
+* refresh documentation for changes since 70e6a299a192 ([#797](https://github.com/rknightion/autopi-ha/issues/797)) ([7288e89](https://github.com/rknightion/autopi-ha/commit/7288e89a63ec2969360e81b68ad73d1474becd1c))
+* refresh documentation for changes since 847444e40d24 ([#761](https://github.com/rknightion/autopi-ha/issues/761)) ([b7f3fc6](https://github.com/rknightion/autopi-ha/commit/b7f3fc6cfd7f25b080abb612dfe8f998b3593905))
+* refresh documentation for changes since b7f3fc6cfd7f ([#774](https://github.com/rknightion/autopi-ha/issues/774)) ([1fbab19](https://github.com/rknightion/autopi-ha/commit/1fbab19bac411a9ee30b4ab076752fc1f87563d4))
+
+
+### Miscellaneous Chores
+
+* **deps:** update codecov/codecov-action action to v7.2.0 ([#737](https://github.com/rknightion/autopi-ha/issues/737)) ([ef38141](https://github.com/rknightion/autopi-ha/commit/ef38141e8556613f482b204e1b8673f7697b66b5))
+* **deps:** update rknightion/.github action to v1.64.3 ([#736](https://github.com/rknightion/autopi-ha/issues/736)) ([a9af3bd](https://github.com/rknightion/autopi-ha/commit/a9af3bd722df1bef27f9528d233802d8e618c167))
+* **deps:** update rknightion/.github action to v1.64.4 ([#738](https://github.com/rknightion/autopi-ha/issues/738)) ([27c2f63](https://github.com/rknightion/autopi-ha/commit/27c2f63e923a755f1bc55c14e84169cd17ebf69d))
+* **deps:** update rknightion/.github action to v1.65.0 ([#739](https://github.com/rknightion/autopi-ha/issues/739)) ([cad75a5](https://github.com/rknightion/autopi-ha/commit/cad75a5646face4dc2cbbaa59218cfe0c8594af2))
+* **deps:** update rknightion/.github action to v1.65.1 ([#741](https://github.com/rknightion/autopi-ha/issues/741)) ([94cdb22](https://github.com/rknightion/autopi-ha/commit/94cdb22060df818411b57c1878996e7c83920165))
+* **deps:** update rknightion/.github action to v1.65.3 ([#744](https://github.com/rknightion/autopi-ha/issues/744)) ([7cd6980](https://github.com/rknightion/autopi-ha/commit/7cd6980d56a3a857b6f726bcbfe28c191fefaa24))
+* **deps:** update rknightion/.github action to v1.67.1 ([#759](https://github.com/rknightion/autopi-ha/issues/759)) ([03316a8](https://github.com/rknightion/autopi-ha/commit/03316a82ed57947d239f8029c76861b1b5d6b1c4))
+* **deps:** update rknightion/.github action to v1.67.2 ([#764](https://github.com/rknightion/autopi-ha/issues/764)) ([62ed634](https://github.com/rknightion/autopi-ha/commit/62ed634a4a59d0d4e80f54700ae2a77857c21de2))
+* **deps:** update rknightion/.github action to v1.68.0 ([#781](https://github.com/rknightion/autopi-ha/issues/781)) ([8cd34ba](https://github.com/rknightion/autopi-ha/commit/8cd34ba4fdc6cc2a9869ff6bfe58024cf879c93f))
+* **deps:** update rknightion/.github action to v1.68.1 ([#788](https://github.com/rknightion/autopi-ha/issues/788)) ([3ef5a28](https://github.com/rknightion/autopi-ha/commit/3ef5a2870488f05f13bb64b976d43103aec88803))
+* **deps:** update rknightion/.github action to v1.69.1 ([#802](https://github.com/rknightion/autopi-ha/issues/802)) ([2f91b01](https://github.com/rknightion/autopi-ha/commit/2f91b01983d2e29ad146755de9bc8d14ec033a91))
+* **docs:** add local just docs-check recipe matching CI ([#803](https://github.com/rknightion/autopi-ha/issues/803)) ([a271876](https://github.com/rknightion/autopi-ha/commit/a271876763f27164e2239ebd15883c32a3c60b6f))
+* **pre-commit:** remove broken file filter so hooks run across repo ([#789](https://github.com/rknightion/autopi-ha/issues/789)) ([4836767](https://github.com/rknightion/autopi-ha/commit/48367677e0d0cbbe3fde0956adf8e4fd9a9b36db))
+* **vended:** sync from rknightion/.github main ([#748](https://github.com/rknightion/autopi-ha/issues/748)) ([80e2be1](https://github.com/rknightion/autopi-ha/commit/80e2be16bd6325be884d593ca2ee1a5dbc23f849))
+
+
+### Code Refactoring
+
+* use typed integration data and reconcile vehicle devices ([#757](https://github.com/rknightion/autopi-ha/issues/757)) ([234bb59](https://github.com/rknightion/autopi-ha/commit/234bb592a2b178e1a81a549dbb891ed4a7eda671))
+
 ## [0.11.2](https://github.com/rknightion/autopi-ha/compare/v0.11.1...v0.11.2) (2026-12-23)
 
 
