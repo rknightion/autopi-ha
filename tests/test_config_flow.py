@@ -20,6 +20,7 @@ from custom_components.autopi.const import (
     CONF_SELECTED_VEHICLES,
     DEFAULT_BASE_URL,
     DOMAIN,
+    RELOAD_SUPPRESS_LISTENER_KEY,
 )
 
 from .conftest import create_mock_aiohttp_response
@@ -242,6 +243,61 @@ class TestConfigFlowUserStep:
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "user"
         assert result["errors"] == {"base": "unknown"}
+
+    async def test_duplicate_entry_aborts(self, hass: HomeAssistant, mock_api_vehicle_response):
+        """Test that configuring a duplicate API key and base URL aborts."""
+        existing = MockConfigEntry(
+            domain=DOMAIN,
+            data={CONF_API_KEY: "test_api_key", CONF_BASE_URL: DEFAULT_BASE_URL},
+        )
+        existing.add_to_hass(hass)
+
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_USER},
+        )
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(200, mock_api_vehicle_response)
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {CONF_API_KEY: "test_api_key", CONF_BASE_URL: f"{DEFAULT_BASE_URL}/"},
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.ABORT
+        assert result["reason"] == "already_configured"
+
+    async def test_distinct_api_key_proceeds(self, hass: HomeAssistant, mock_api_vehicle_response):
+        """Test that a distinct API key is allowed when another entry exists."""
+        existing = MockConfigEntry(
+            domain=DOMAIN,
+            data={CONF_API_KEY: "first_api_key", CONF_BASE_URL: DEFAULT_BASE_URL},
+        )
+        existing.add_to_hass(hass)
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(200, mock_api_vehicle_response)
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": config_entries.SOURCE_USER},
+                data={CONF_API_KEY: "second_api_key", CONF_BASE_URL: DEFAULT_BASE_URL},
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "select_vehicles"
 
 
 class TestConfigFlowVehicleSelection:
@@ -673,6 +729,129 @@ async def test_discovery_confirm_keeps_an_all_vehicles_entry(hass: HomeAssistant
     reload.assert_awaited_once_with(entry.entry_id)
 
 
+async def test_discovery_confirm_reloads_loaded_entry_once(
+    hass: HomeAssistant,
+    mock_autopi_client,
+    mock_vehicle,
+    mock_vehicle_2,
+):
+    """Confirming discovery on a loaded entry reloads once without a second listener reload."""
+    mock_autopi_client.get_vehicles.return_value = [mock_vehicle]
+    mock_autopi_client.get_trips.return_value = (0, [])
+    mock_autopi_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="AutoPi",
+        data={
+            CONF_API_KEY: "test_api_key",
+            CONF_BASE_URL: DEFAULT_BASE_URL,
+            CONF_SELECTED_VEHICLES: ["123"],
+        },
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+
+    with (
+        patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_autopi_client),
+        patch("custom_components.autopi.coordinator.async_get_clientsession"),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_DISCOVERY},
+            data={
+                "vehicle_id": "456",
+                "vehicle_name": "Second Vehicle",
+                "api_key": "test_api_key",
+                "base_url": DEFAULT_BASE_URL,
+            },
+        )
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "discovery_confirm"
+
+        mock_autopi_client.get_vehicles.return_value = [mock_vehicle, mock_vehicle_2]
+        with patch.object(
+            hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+        ) as mock_reload:
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], user_input={}
+            )
+            await hass.async_block_till_done()
+
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "vehicle_added"
+    assert entry.data[CONF_SELECTED_VEHICLES] == ["123", "456"]
+    mock_reload.assert_awaited_once_with(entry.entry_id)
+    assert not hass.data.get(RELOAD_SUPPRESS_LISTENER_KEY)
+
+
+async def test_reauth_confirm_reloads_loaded_entry_once(
+    hass: HomeAssistant,
+    mock_autopi_client,
+    mock_vehicle,
+    mock_api_vehicle_response,
+):
+    """Confirming reauth on a loaded entry reloads once without a second listener reload."""
+    mock_autopi_client.get_vehicles.return_value = [mock_vehicle]
+    mock_autopi_client.get_trips.return_value = (0, [])
+    mock_autopi_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="AutoPi",
+        data={
+            CONF_API_KEY: "old_api_key",
+            CONF_BASE_URL: DEFAULT_BASE_URL,
+            CONF_SELECTED_VEHICLES: ["123"],
+        },
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+
+    with (
+        patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_autopi_client),
+        patch("custom_components.autopi.coordinator.async_get_clientsession"),
+        patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_flow_session_getter,
+    ):
+        mock_flow_session = AsyncMock()
+        mock_flow_session.get = Mock(
+            side_effect=lambda *args, **kwargs: create_mock_aiohttp_response(
+                200, mock_api_vehicle_response
+            )
+        )
+        mock_flow_session_getter.return_value = mock_flow_session
+
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_REAUTH, "entry_id": entry.entry_id},
+            data=entry.data,
+        )
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "reauth_confirm"
+
+        with patch.object(
+            hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+        ) as mock_reload:
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], user_input={CONF_API_KEY: "new_valid_key"}
+            )
+            await hass.async_block_till_done()
+
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_API_KEY] == "new_valid_key"
+    mock_reload.assert_awaited_once_with(entry.entry_id)
+    assert not hass.data.get(RELOAD_SUPPRESS_LISTENER_KEY)
+
+
 class TestFlowTranslations:
     """Verify config/options flow error keys and recovery guidance across translations."""
 
@@ -707,3 +886,25 @@ class TestFlowTranslations:
         assert strings["options"]["error"] == en_translations["options"]["error"]
         assert strings["config"]["abort"] == en_translations["config"]["abort"]
         assert strings["options"]["abort"] == en_translations["options"]["abort"]
+
+    def test_step_and_entity_translation_parity(self):
+        """strings.json and translations/en.json stay in parity for steps and event entities."""
+        integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
+        strings = json.loads((integration_dir / "strings.json").read_text())
+        en_translations = json.loads((integration_dir / "translations" / "en.json").read_text())
+
+        assert strings == en_translations
+        assert {
+            "user",
+            "select_vehicles",
+            "reauth_confirm",
+            "discovery_confirm",
+        } <= set(en_translations["config"]["step"])
+        assert "{vehicle}" in en_translations["config"]["step"]["discovery_confirm"]["description"]
+        assert {"init", "api_key", "select_vehicles"} <= set(en_translations["options"]["step"])
+        assert {
+            "vehicle_events",
+            "simplified_events",
+            "dtc_events",
+            "rfid_events",
+        } <= set(en_translations["entity"]["event"])

@@ -106,9 +106,12 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """
         self.config_entry = config_entry
         self._client: AutoPiClient | None = None
+        self._api_key: str = config_entry.data.get(CONF_API_KEY, "")
         # None covers every vehicle on the account; an empty set covers none.
         selected = config_entry.data.get(CONF_SELECTED_VEHICLES)
-        self._selected_vehicles: set[str] | None = None if selected is None else set(selected)
+        self._selected_vehicles: set[str] | None = (
+            None if selected is None else {str(v) for v in selected}
+        )
 
         # Performance tracking
         self._update_count = 0
@@ -1210,6 +1213,16 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
     def all_vehicles(self) -> list[AutoPiVehicle]:
         """Get all vehicles from the API."""
         return self._all_vehicles
+
+    @property
+    def configured_api_key(self) -> str:
+        """Return the API key this coordinator was initialized with."""
+        return self._api_key
+
+    @property
+    def selected_vehicle_ids(self) -> set[str] | None:
+        """Return the configured vehicle ID set, or None when covering all vehicles."""
+        return None if self._selected_vehicles is None else set(self._selected_vehicles)
 
     async def _check_for_removed_vehicles(self, vehicles: list[AutoPiVehicle]) -> None:
         """Check for vehicles that have been removed from the API.
