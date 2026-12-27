@@ -54,6 +54,10 @@ from .url import validate_base_url
 
 _LOGGER = logging.getLogger(__name__)
 
+_API_KEY_SELECTOR = selector.TextSelector(
+    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+)
+
 # Configure third-party logging for config flow
 loggers_to_configure = [
     "aiohttp",
@@ -241,7 +245,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_API_KEY): str,
+                    vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
                     vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
                 }
             ),
@@ -479,7 +483,7 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_API_KEY): str,
+                    vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
                 }
             ),
             errors=errors,
@@ -602,7 +606,7 @@ class AutoPiOptionsFlow(OptionsFlow):
             step_id="api_key",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_API_KEY): str,
+                    vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
                 }
             ),
             errors=errors,
