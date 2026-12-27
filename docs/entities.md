@@ -399,4 +399,3 @@ Entities use appropriate state classes for statistics and energy tracking:
 - **Measurement**: Current state values
 - **Total Increasing**: Cumulative counters
 - **Total**: Reset-able totals
-

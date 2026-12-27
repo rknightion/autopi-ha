@@ -194,23 +194,23 @@ Follow these documentation standards:
 ```python
 class ExampleClass:
     """Brief description of the class.
-    
+
     Longer description with usage examples and important notes.
-    
+
     Attributes:
         attr1: Description of attribute
         attr2: Another attribute
     """
-    
+
     def method(self, param: str) -> bool:
         """Brief description of method.
-        
+
         Args:
             param: Description of parameter
-            
+
         Returns:
             Description of return value
-            
+
         Raises:
             ValueError: When parameter is invalid
         """

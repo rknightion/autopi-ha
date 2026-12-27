@@ -53,7 +53,7 @@ Contribute code improvements and new features:
    # Fork and clone the repository
    git clone https://github.com/YOUR_USERNAME/autopi-ha.git
    cd autopi-ha
-   
+
    # Install dependencies and commit hooks
    just setup
    ```
@@ -111,28 +111,28 @@ git checkout -b fix/issue-description
 ```python
 class ExampleSensor(AutoPiVehicleEntity, SensorEntity):
     """Example sensor for demonstration.
-    
+
     This sensor shows how to implement a new vehicle sensor
     following the project's conventions.
     """
-    
+
     _attr_icon = "mdi:example"
     _attr_device_class = SensorDeviceClass.TEMPERATURE
-    
+
     def __init__(
         self,
         coordinator: AutoPiDataUpdateCoordinator,
         vehicle_id: str,
     ) -> None:
         """Initialize the example sensor.
-        
+
         Args:
             coordinator: The data coordinator
             vehicle_id: The vehicle ID
         """
         super().__init__(coordinator, vehicle_id, "example")
         self._attr_name = "Example"
-    
+
     @property
     def native_value(self) -> float | None:
         """Return the sensor value."""
@@ -387,4 +387,4 @@ Release Please manages releases. See [Releases](development.md#release-process).
 - **Questions**: Best effort response
 - **Security Issues**: Report them privately from the repository's Security tab, not as an issue
 
-Thank you for contributing to the AutoPi Home Assistant integration! Your contributions help make the project better for everyone. 🚗✨ 
+Thank you for contributing to the AutoPi Home Assistant integration! Your contributions help make the project better for everyone. 🚗✨

@@ -6,11 +6,14 @@ repos:
     rev: v0.10.0
     hooks:
     -   id: pre-commit-update
+        stages: [manual]
 
 -   repo: https://github.com/pre-commit/mirrors-prettier # zizmor: ignore[archived-uses] the upstream mirror is archived but its hook still runs; replace it when a successor is chosen
     rev: v3.1.0
     hooks:
     -   id: prettier
+        files: ^custom_components/
+        exclude: ^custom_components/.*/manifest\.json$
 
 -   repo: local
     hooks:
@@ -36,7 +39,7 @@ repos:
     hooks:
     -   id: detect-secrets
         args: ['--baseline', '.secrets.baseline']
-        exclude: package.lock.json
+        exclude: ^(\.vended\.json|\.release-please-config\.json|\.github/tracker/id-map\.json|package\.lock\.json)$
 
 -   repo: local
     hooks:
@@ -45,6 +48,7 @@ repos:
         entry: uv run --locked bandit -c pyproject.toml
         language: system
         types: [python]
+        files: ^custom_components/
 
   # Home Assistant manifest validation
 -   repo: local
@@ -109,6 +113,7 @@ repos:
     -   id: fix-byte-order-marker
     -   id: mixed-line-ending
         args: ['--fix=lf']
+        exclude: ^CHANGELOG\.md$
     -   id: trailing-whitespace
 
 -   repo: https://github.com/asottile/pyupgrade
@@ -130,6 +135,7 @@ repos:
     rev: v1.38.0
     hooks:
     -   id: yamllint
+        args: [-d, '{extends: relaxed, rules: {line-length: disable}}']
 
   # YAML formatting
 
@@ -138,6 +144,7 @@ repos:
     rev: v2.4.3 # Keep updated
     hooks:
     -   id: codespell
+        exclude: ^(\.agents/skills/|\.github/pull_request_template\.md$)
         args:
         -   --ignore-words-list=hass,homeassistant,coordinator,busses,unkown
         -   --skip="*.json,*.csv,.git,*.lock"
@@ -153,6 +160,11 @@ repos:
     rev: 768c4b6a5c6fd9a85bff89435fa4750dd2d814fa # v2.0.0-rc.17
     hooks:
     -   id: betterleaks
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit, pre-merge-commit, pre-push, manual]
+        exclude: ^\.secrets\.baseline$
+        entry: bash -o pipefail -c 'if [ -n "${GIT_INDEX_FILE:-}" ] && [ -n "${GIT_AUTHOR_DATE:-}" ]; then git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ -- "$@" | betterleaks stdin --git-diff --redact; else betterleaks fs --redact -- "$@"; fi' _
 
 # Global excludes (your existing excludes are good)
 exclude: |
@@ -171,5 +183,4 @@ exclude: |
   )
 
 # Configuration for specific tools
-files: ^(custom_components|script)/
 minimum_pre_commit_version: 3.0.0 # It's good to use a more recent version
