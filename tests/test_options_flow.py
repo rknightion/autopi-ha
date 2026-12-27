@@ -8,6 +8,7 @@ import aiohttp
 import pytest
 from homeassistant import data_entry_flow
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import selector
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.autopi.const import (
@@ -239,6 +240,40 @@ class TestOptionsFlowAPIKeyUpdate:
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "api_key"
         assert CONF_API_KEY in result["data_schema"].schema
+
+    async def test_api_key_form_masks_api_key(
+        self, hass: HomeAssistant, mock_config_entry_data, mock_config_entry_options
+    ):
+        """Test that the options API key update form masks the API key input."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title="AutoPi",
+            data=mock_config_entry_data,
+            options=mock_config_entry_options,
+            entry_id="test_entry",
+            unique_id="test_unique_id",
+        )
+        entry.add_to_hass(hass)
+
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            user_input={
+                "polling_interval": DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
+                "update_api_key": True,
+                "auto_zero_enabled": False,
+                "discovery_enabled": True,
+            },
+        )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "api_key"
+        data_schema = result["data_schema"]
+        assert data_schema is not None
+        api_key_validator = data_schema.schema[CONF_API_KEY]
+        assert isinstance(api_key_validator, selector.TextSelector)
+        assert api_key_validator.config["type"] == selector.TextSelectorType.PASSWORD
+        assert data_schema({CONF_API_KEY: "new_valid_key"}) == {CONF_API_KEY: "new_valid_key"}
 
     async def test_update_api_key_with_valid_key(
         self,

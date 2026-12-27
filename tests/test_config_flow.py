@@ -10,6 +10,7 @@ import aiohttp
 import pytest
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import selector
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.autopi.config_flow import AutoPiConfigFlow
@@ -39,6 +40,23 @@ class TestConfigFlowUserStep:
         assert result["errors"] == {}
         assert CONF_API_KEY in result["data_schema"].schema
         assert CONF_BASE_URL in result["data_schema"].schema
+
+    async def test_user_form_masks_api_key(self, hass: HomeAssistant):
+        """Test that the user form uses a password text selector for the API key."""
+        flow = AutoPiConfigFlow()
+        flow.hass = hass
+
+        result = await flow.async_step_user()
+
+        data_schema = result["data_schema"]
+        assert data_schema is not None
+        api_key_validator = data_schema.schema[CONF_API_KEY]
+        assert isinstance(api_key_validator, selector.TextSelector)
+        assert api_key_validator.config["type"] == selector.TextSelectorType.PASSWORD
+        assert data_schema({CONF_API_KEY: "test_api_key"}) == {
+            CONF_API_KEY: "test_api_key",
+            CONF_BASE_URL: DEFAULT_BASE_URL,
+        }
 
     async def test_valid_api_key_proceeds_to_vehicle_selection(
         self, hass: HomeAssistant, mock_api_vehicle_response
@@ -323,6 +341,31 @@ class TestConfigFlowReauth:
 
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "reauth_confirm"
+
+    async def test_reauth_form_masks_api_key(self, hass: HomeAssistant, mock_config_entry_data):
+        """Test that the reauth confirmation form masks the API key input."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title="AutoPi",
+            data=mock_config_entry_data,
+            entry_id="test_entry",
+            unique_id="test_unique_id",
+        )
+        entry.add_to_hass(hass)
+
+        flow = AutoPiConfigFlow()
+        flow.hass = hass
+
+        result = await flow.async_step_reauth({"entry_id": entry.entry_id})
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "reauth_confirm"
+        data_schema = result["data_schema"]
+        assert data_schema is not None
+        api_key_validator = data_schema.schema[CONF_API_KEY]
+        assert isinstance(api_key_validator, selector.TextSelector)
+        assert api_key_validator.config["type"] == selector.TextSelectorType.PASSWORD
+        assert data_schema({CONF_API_KEY: "new_valid_key"}) == {CONF_API_KEY: "new_valid_key"}
 
     async def test_reauth_with_valid_key_updates_entry(
         self, hass: HomeAssistant, mock_config_entry_data, mock_api_vehicle_response
