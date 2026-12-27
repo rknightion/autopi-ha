@@ -28,6 +28,20 @@ integration. The entry still covers every vehicle.
 An entry created with a selection never grows to cover the whole account on its own. See
 [Vehicles removed from AutoPi](#vehicles-removed-from-autopi).
 
+### API base URL
+
+The base URL must use HTTPS with a valid multi-label hostname or a globally routable IP address.
+Single-label names, hostnames ending in `.localhost`, `.local`, `.localdomain`, `.internal`,
+`.home.arpa`, `.lan` or `.home`, and non-public IP addresses are rejected. You can include a port
+from `1` to `65535` and a path. The URL cannot contain credentials, a query, a fragment,
+backslashes, whitespace within the URL, path parameters, repeated separators within the path or
+`.` and `..` path segments. The integration strips surrounding whitespace and trailing slashes.
+
+Before upgrading, check any custom base URL against these requirements. An existing entry with a
+rejected URL cannot load or validate a replacement API key. To change the URL, remove the
+integration and add it again with a supported endpoint, then restore your options and vehicle
+selection. Removing the integration can affect automations and dashboards that use its entities.
+
 ## Options
 
 Go to **Settings** → **Devices & Services** → **AutoPi** → **Configure**.
@@ -105,6 +119,10 @@ options are kept.
 Server errors (HTTP 500 and above) and connection errors are retried three times, after 1, 2 and 3
 seconds. Timeouts and rate limits (HTTP 429) are not retried. The request timeout is 30 seconds. A
 failed request is tried again at the next update.
+
+HTTP redirects are not followed. A redirect during setup, reauthentication or API key validation
+appears as a connection failure; a redirect during polling fails the request. Use a base URL that
+serves the API directly.
 
 If an optional endpoint returns HTTP 404, the integration stops calling it until it is reloaded,
 and may not create the entities that depend on it.

@@ -18,13 +18,21 @@ see [Reading the logs](#reading-the-logs).
 
 ### "Failed to connect to the AutoPi API"
 
-The validation test failed to reach the AutoPi API or timed out before receiving a response.
+The validation test failed to reach the AutoPi API, timed out, or received an HTTP redirect.
 
 1. Confirm Home Assistant has outbound internet access - the integration is `cloud_polling`; it has
    no local mode and cannot work offline.
 2. If you changed the **API Base URL** during setup, check it is correct. The default is
    `https://api.autopi.io`.
-3. Retry. A short AutoPi outage can cause the same error.
+3. Check that the endpoint serves the API directly, without a redirect. See
+   [Errors and retries](configuration.md#errors-and-retries).
+4. Retry. A short AutoPi outage can cause the same error.
+
+### "API base URL must be a valid public HTTPS URL"
+
+The configured URL failed validation. Check the [API base URL requirements](configuration.md#api-base-url)
+and enter a supported URL. If this appears during reauthentication or an API key update, follow the
+upgrade instructions on that page to replace the stored URL.
 
 ### "Invalid AutoPi API key"
 
