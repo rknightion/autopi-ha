@@ -1298,6 +1298,7 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
             Dictionary mapping vehicle IDs to AutoPiVehicle objects with position and data fields
 
         Raises:
+            ConfigEntryAuthFailed: If authentication fails
             UpdateFailed: If data fetching fails
         """
         start_time = self.hass.loop.time()
@@ -1627,6 +1628,11 @@ class AutoPiPositionCoordinator(AutoPiDataUpdateCoordinator):
 
             return data
 
+        except AutoPiAuthenticationError as err:
+            self._failed_api_calls += 1
+            self._last_update_duration = self.hass.loop.time() - start_time
+            _LOGGER.exception("Authentication error")
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         except UpdateFailed:
             raise
         except Exception as err:
@@ -1725,6 +1731,7 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
             Dictionary mapping vehicle IDs to AutoPiVehicle objects with trip data
 
         Raises:
+            ConfigEntryAuthFailed: If authentication fails
             UpdateFailed: If data fetching fails
         """
         start_time = self.hass.loop.time()
@@ -1927,6 +1934,11 @@ class AutoPiTripCoordinator(AutoPiDataUpdateCoordinator):
 
             return data
 
+        except AutoPiAuthenticationError as err:
+            self._failed_api_calls += 1
+            self._last_update_duration = self.hass.loop.time() - start_time
+            _LOGGER.exception("Authentication error")
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         except UpdateFailed:
             raise
         except Exception as err:
