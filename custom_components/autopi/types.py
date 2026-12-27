@@ -181,6 +181,7 @@ class AutoPiRuntimeData:
     coordinator: AutoPiDataUpdateCoordinator
     position_coordinator: AutoPiPositionCoordinator
     trip_coordinator: AutoPiTripCoordinator
+    initialized_vehicle_ids: set[str] | None = None
 
     @property
     def coordinators(self) -> dict[str, AutoPiDataUpdateCoordinator]:

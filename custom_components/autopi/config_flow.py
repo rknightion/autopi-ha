@@ -52,7 +52,7 @@ from .exceptions import (
     AutoPiInvalidBaseURLError,
     AutoPiRateLimitError,
 )
-from .types import AutoPiVehicle
+from .types import AutoPiRuntimeData, AutoPiVehicle
 from .url import validate_base_url
 
 _LOGGER = logging.getLogger(__name__)
@@ -243,6 +243,17 @@ def _registered_vehicle_ids(hass: HomeAssistant, entry_id: str) -> set[str]:
         for domain, identifier in device.identifiers
         if domain == DOMAIN and identifier.startswith("vehicle_")
     }
+
+
+def _initialized_vehicle_ids(hass: HomeAssistant, entry: config_entries.ConfigEntry) -> set[str]:
+    """Return vehicle IDs initialized by the loaded entry's platforms."""
+    runtime_data = getattr(entry, "runtime_data", None)
+    if isinstance(runtime_data, AutoPiRuntimeData):
+        if runtime_data.initialized_vehicle_ids is not None:
+            return {str(vehicle_id) for vehicle_id in runtime_data.initialized_vehicle_ids}
+        if isinstance(runtime_data.coordinator.data, dict):
+            return {str(vehicle_id) for vehicle_id in runtime_data.coordinator.data}
+    return _registered_vehicle_ids(hass, entry.entry_id)
 
 
 async def _async_apply_entry_update(
@@ -799,14 +810,19 @@ class AutoPiOptionsFlow(OptionsFlow):
                 **self.config_entry.options,
                 **self._pending_options,
             }
+            is_loaded = self.config_entry.state is ConfigEntryState.LOADED
+            has_uninitialized_selected = bool(
+                is_loaded
+                and (set(selected) - _initialized_vehicle_ids(self.hass, self.config_entry))
+            )
             data_changed = new_data != dict(self.config_entry.data)
-            if data_changed:
+            if data_changed or has_uninitialized_selected:
                 await _async_apply_entry_update(
                     self.hass,
                     self.config_entry,
                     data=new_data,
                     options=new_options,
-                    reload_entry=self.config_entry.state is ConfigEntryState.LOADED,
+                    reload_entry=is_loaded,
                 )
 
             return self.async_create_entry(title="", data=new_options)

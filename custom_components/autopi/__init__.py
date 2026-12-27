@@ -350,7 +350,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> bo
     _LOGGER.debug("Performing initial trip data fetch")
     await trip_coordinator.async_refresh()
 
-    runtime_data = AutoPiRuntimeData(coordinator, position_coordinator, trip_coordinator)
+    runtime_data = AutoPiRuntimeData(
+        coordinator,
+        position_coordinator,
+        trip_coordinator,
+        initialized_vehicle_ids={str(vehicle_id) for vehicle_id in (coordinator.data or ())},
+    )
     coordinators = runtime_data.coordinators
     _log_startup_summary(entry, coordinator, list(coordinators.values()))
 
