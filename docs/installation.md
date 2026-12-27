@@ -35,38 +35,49 @@ You also need an AutoPi account with a vehicle and an API token.
 
 ### Manual Installation
 
-The release archive `autopi.zip` holds the integration files at its top level, so extract it into an
-`autopi` directory:
+Download the release archive:
 
 ```bash
 wget https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip
-unzip autopi.zip -d /config/custom_components/autopi/
 ```
 
 #### Verify the release archive
 
-Each release attaches a build provenance attestation (`autopi.zip.intoto.jsonl`) and a SHA-256
+The release workflow attaches a build provenance attestation (`autopi.zip.intoto.jsonl`) and a SHA-256
 checksum file (`autopi.zip.sha256`) alongside `autopi.zip`. GitHub also lists the SHA-256 digest
 for `autopi.zip` on the release page.
 
 To verify with the GitHub CLI that `autopi.zip` was built by this repository's release workflow:
 
 ```bash
-gh attestation verify autopi.zip --repo rknightion/autopi-ha
+gh attestation verify autopi.zip --repo rknightion/autopi-ha --signer-workflow rknightion/autopi-ha/.github/workflows/release-please.yml
 ```
 
-To verify offline using the provenance bundle attached to the release:
+To verify offline, download the provenance bundle and trusted root while online:
 
 ```bash
 wget https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip.intoto.jsonl
-gh attestation verify autopi.zip --bundle autopi.zip.intoto.jsonl --repo rknightion/autopi-ha
+gh attestation trusted-root > trusted_root.jsonl
 ```
 
-To verify only the SHA-256 checksum without `gh`:
+Then verify using those local files:
+
+```bash
+gh attestation verify autopi.zip --bundle autopi.zip.intoto.jsonl --custom-trusted-root trusted_root.jsonl --repo rknightion/autopi-ha --signer-workflow rknightion/autopi-ha/.github/workflows/release-please.yml
+```
+
+To verify only the SHA-256 checksum without `gh`, compare the checksum with the digest on the
+release page. This checks the archive matches the checksum; it does not verify its provenance.
 
 ```bash
 wget https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip.sha256
 sha256sum -c autopi.zip.sha256
+```
+
+After verification, extract the archive into an `autopi` directory:
+
+```bash
+unzip autopi.zip -d /config/custom_components/autopi/
 ```
 
 You can instead copy the directory from a clone of the repository. This gives you the code on the

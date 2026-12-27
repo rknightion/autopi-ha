@@ -52,7 +52,8 @@ intent.
 ## Logging
 
 At the default log level, the log already contains the Base URL and vehicle names and IDs in the
-startup summary. If the connection test during setup fails, it also contains the response body.
+startup summary. For most HTTP errors, the connection test logs the status and response length
+instead of the response body.
 The startup summary reports `selected_vehicles=all` for an entry covering every vehicle and
 `selected_vehicles=none` when its selected list has become empty. Many other warnings and errors
 name a vehicle by its AutoPi name, its licence plate when it has no name, or `without a name` when
