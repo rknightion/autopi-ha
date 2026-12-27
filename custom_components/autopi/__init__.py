@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 from .auto_zero import get_auto_zero_manager
 from .const import (
+    CONF_API_KEY,
     CONF_AUTO_ZERO_ENABLED,
     CONF_BASE_URL,
     CONF_DISCOVERY_ENABLED,
@@ -30,6 +31,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
     DOMAIN,
     PLATFORMS,
+    RELOAD_SUPPRESS_LISTENER_KEY,
 )
 from .coordinator import (
     AutoPiDataUpdateCoordinator,
@@ -407,6 +409,11 @@ async def async_update_options(hass: HomeAssistant, entry: AutoPiConfigEntry) ->
     """
     _LOGGER.debug("Updating options for entry %s", entry.entry_id)
 
+    if (suppressed := hass.data.get(RELOAD_SUPPRESS_LISTENER_KEY)) and entry.entry_id in suppressed:
+        suppressed.discard(entry.entry_id)
+        return
+
+    base_coordinator = entry.runtime_data.coordinator
     coordinators = entry.runtime_data.coordinators
 
     # Check if any intervals have changed
@@ -433,9 +440,21 @@ async def async_update_options(hass: HomeAssistant, entry: AutoPiConfigEntry) ->
                 new_fast_interval,
             )
 
-    if intervals_changed:
-        _LOGGER.warning("Update interval change requires integration reload to take effect")
-        # Schedule a reload
+    configured_selected = entry.data.get(CONF_SELECTED_VEHICLES)
+    expected_selected = (
+        None if configured_selected is None else {str(v) for v in configured_selected}
+    )
+    selection_changed = expected_selected != base_coordinator.selected_vehicle_ids
+    api_key_changed = entry.data.get(CONF_API_KEY, "") != base_coordinator.configured_api_key
+
+    if intervals_changed or selection_changed or api_key_changed:
+        _LOGGER.debug(
+            "Reloading entry %s after configuration update (intervals=%s, selection=%s, api_key=%s)",
+            entry.entry_id,
+            intervals_changed,
+            selection_changed,
+            api_key_changed,
+        )
         await hass.config_entries.async_reload(entry.entry_id)
     else:
         # Just trigger a refresh on all coordinators
@@ -468,3 +487,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: AutoPiConfigEntry) -> N
     await _async_ensure_removed_vehicles_loaded(removed_state)
     if removed_state.by_entry.pop(entry.entry_id, None):
         await _async_save_removed_vehicles(removed_state)
+    if suppressed := hass.data.get(RELOAD_SUPPRESS_LISTENER_KEY):
+        suppressed.discard(entry.entry_id)

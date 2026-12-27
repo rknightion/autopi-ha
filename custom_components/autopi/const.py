@@ -6,10 +6,12 @@ import logging
 from typing import Final
 
 from homeassistant.const import Platform
+from homeassistant.util.hass_dict import HassKey
 
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN: Final = "autopi"
+RELOAD_SUPPRESS_LISTENER_KEY: HassKey[set[str]] = HassKey("autopi_reload_suppress_listener")
 
 CONF_API_KEY: Final = "api_key"
 CONF_BASE_URL: Final = "base_url"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
@@ -16,8 +17,9 @@ else:
     except ImportError:  # pragma: no cover - older Home Assistant
         import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.config_entries import ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import ConfigEntryState, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -38,6 +40,7 @@ from .const import (
     DOMAIN,
     MAX_SCAN_INTERVAL_MINUTES,
     MIN_SCAN_INTERVAL_MINUTES,
+    RELOAD_SUPPRESS_LISTENER_KEY,
     USER_AGENT,
     VEHICLE_PROFILE_ENDPOINT,
 )
@@ -186,6 +189,62 @@ def _map_api_error(err: AutoPiError, *, context: str) -> str:
     return "unknown"
 
 
+def _normalize_base_url(base_url: str | None) -> str:
+    """Normalize an AutoPi API base URL for comparison and storage."""
+    return (base_url or DEFAULT_BASE_URL).strip().rstrip("/") or DEFAULT_BASE_URL
+
+
+def _build_vehicle_options(
+    vehicles: list[AutoPiVehicle],
+    extra_selected_ids: Iterable[str] = (),
+) -> dict[str, str]:
+    """Build display labels keyed by vehicle ID for multi-select forms."""
+    options = {
+        str(vehicle.id): f"{vehicle.name} ({vehicle.license_plate})"
+        if vehicle.license_plate
+        else vehicle.name
+        for vehicle in vehicles
+    }
+    for vehicle_id in extra_selected_ids:
+        options.setdefault(str(vehicle_id), f"Vehicle {vehicle_id}")
+    return options
+
+
+def _build_vehicle_selection_schema(
+    vehicle_options: dict[str, str],
+    defaults: list[str],
+) -> vol.Schema:
+    """Build the multi-select vehicle selection schema."""
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_SELECTED_VEHICLES,
+                default=defaults,
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=k, label=v)
+                        for k, v in vehicle_options.items()
+                    ],
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+        }
+    )
+
+
+def _registered_vehicle_ids(hass: HomeAssistant, entry_id: str) -> set[str]:
+    """Return vehicle IDs currently registered as devices for a config entry."""
+    device_registry = dr.async_get(hass)
+    return {
+        identifier.removeprefix("vehicle_")
+        for device in dr.async_entries_for_config_entry(device_registry, entry_id)
+        for domain, identifier in device.identifiers
+        if domain == DOMAIN and identifier.startswith("vehicle_")
+    }
+
+
 class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for AutoPi."""
 
@@ -205,6 +264,15 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Get the options flow for this handler."""
         return AutoPiOptionsFlow()
 
+    def _is_duplicate_entry(self, api_key: str, base_url: str) -> bool:
+        """Return True if an existing config entry uses the same credentials and base URL."""
+        normalized_url = _normalize_base_url(base_url)
+        return any(
+            entry.data.get(CONF_API_KEY) == api_key
+            and _normalize_base_url(entry.data.get(CONF_BASE_URL)) == normalized_url
+            for entry in self._async_current_entries()
+        )
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
@@ -219,6 +287,9 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 _LOGGER.warning("Rejected invalid API base URL")
                 errors[CONF_BASE_URL] = "invalid_base_url"
             else:
+                if self._is_duplicate_entry(self._api_key, self._base_url):
+                    return self.async_abort(reason="already_configured")
+
                 _LOGGER.debug("Testing API connection with provided credentials")
 
                 try:
@@ -257,6 +328,9 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle vehicle selection step."""
         if user_input is not None:
+            if self._is_duplicate_entry(self._api_key or "", self._base_url):
+                return self.async_abort(reason="already_configured")
+
             # Create the config entry
             selected_vehicles = user_input.get(CONF_SELECTED_VEHICLES, [])
 
@@ -278,32 +352,13 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title=DEFAULT_NAME, data=data)
 
         # Prepare vehicle options
-        vehicle_options = {
-            str(vehicle.id): f"{vehicle.name} ({vehicle.license_plate})"
-            if vehicle.license_plate
-            else vehicle.name
-            for vehicle in self._vehicles
-        }
+        vehicle_options = _build_vehicle_options(self._vehicles)
 
         # Show vehicle selection form
         return self.async_show_form(
             step_id="select_vehicles",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_SELECTED_VEHICLES,
-                        default=list(vehicle_options.keys()),
-                    ): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[
-                                selector.SelectOptionDict(value=k, label=v)
-                                for k, v in vehicle_options.items()
-                            ],
-                            multiple=True,
-                            mode=selector.SelectSelectorMode.LIST,
-                        )
-                    ),
-                }
+            data_schema=_build_vehicle_selection_schema(
+                vehicle_options, list(vehicle_options.keys())
             ),
         )
 
@@ -493,38 +548,101 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class AutoPiOptionsFlow(OptionsFlow):
     """Handle options flow for AutoPi."""
 
+    def __init__(self) -> None:
+        """Initialize the options flow."""
+        super().__init__()
+        self._pending_options: dict[str, Any] = {}
+        self._pending_api_key: str | None = None
+        self._wants_api_key = False
+        self._wants_vehicles = False
+        self._vehicles: list[AutoPiVehicle] = []
+
+    def _extract_options(self, user_input: dict[str, Any]) -> dict[str, Any]:
+        """Build updated options mapping from init step submission."""
+        options_data = dict(self.config_entry.options)
+        if "polling_interval" in user_input:
+            options_data[CONF_UPDATE_INTERVAL_FAST] = user_input["polling_interval"]
+        if "auto_zero_enabled" in user_input:
+            options_data[CONF_AUTO_ZERO_ENABLED] = user_input["auto_zero_enabled"]
+        if "discovery_enabled" in user_input:
+            options_data[CONF_DISCOVERY_ENABLED] = user_input["discovery_enabled"]
+        if "suppress_accel_when_stationary" in user_input:
+            options_data[CONF_SUPPRESS_ACCEL_WHEN_STATIONARY] = user_input[
+                "suppress_accel_when_stationary"
+            ]
+        return options_data
+
+    async def _async_apply_entry_update(
+        self,
+        new_data: dict[str, Any],
+        new_options: dict[str, Any],
+        *,
+        reload_entry: bool,
+    ) -> None:
+        """Persist updated entry data/options and reload once when requested."""
+        entry = self.config_entry
+        if reload_entry and entry.state is ConfigEntryState.LOADED:
+            suppressed = self.hass.data.setdefault(RELOAD_SUPPRESS_LISTENER_KEY, set())
+            suppressed.add(entry.entry_id)
+            changed = self.hass.config_entries.async_update_entry(
+                entry,
+                data=new_data,
+                options=new_options,
+            )
+            if not changed:
+                suppressed.discard(entry.entry_id)
+            await self.hass.config_entries.async_reload(entry.entry_id)
+            return
+
+        self.hass.config_entries.async_update_entry(
+            entry,
+            data=new_data,
+            options=new_options,
+        )
+        if reload_entry:
+            await self.hass.config_entries.async_reload(entry.entry_id)
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
+        errors: dict[str, str] = {}
+
         if user_input is not None:
-            # Check if user wants to update API key
-            if user_input.get("update_api_key"):
+            self._pending_options = self._extract_options(user_input)
+            self._wants_api_key = bool(user_input.get("update_api_key"))
+            self._wants_vehicles = bool(user_input.get("update_vehicles"))
+
+            if self._wants_api_key:
                 return await self.async_step_api_key()
 
-            # Otherwise save the update interval and auto-zero setting
-            _LOGGER.debug("Updating options with: %s", user_input)
+            if self._wants_vehicles:
+                api_key = self.config_entry.data[CONF_API_KEY]
+                base_url = _normalize_base_url(self.config_entry.data.get(CONF_BASE_URL))
+                try:
+                    self._vehicles = await _validate_api_connection(
+                        self.hass,
+                        api_key,
+                        base_url,
+                        parse_vehicles=True,
+                    )
+                except AutoPiError as err:
+                    errors["base"] = _map_api_error(err, context="vehicle list fetch")
+                except Exception:  # pylint: disable=broad-except
+                    _LOGGER.exception("Unexpected error during vehicle list fetch")
+                    errors["base"] = "unknown"
+                else:
+                    return await self.async_step_select_vehicles()
+            else:
+                _LOGGER.debug("Updating options with: %s", user_input)
+                return self.async_create_entry(title="", data=self._pending_options)
 
-            # Map friendly names to internal config keys and remove update_api_key
-            options_data = {}
-            if "polling_interval" in user_input:
-                options_data[CONF_UPDATE_INTERVAL_FAST] = user_input["polling_interval"]
-            if "auto_zero_enabled" in user_input:
-                options_data[CONF_AUTO_ZERO_ENABLED] = user_input["auto_zero_enabled"]
-            if "discovery_enabled" in user_input:
-                options_data[CONF_DISCOVERY_ENABLED] = user_input["discovery_enabled"]
-            if "suppress_accel_when_stationary" in user_input:
-                options_data[CONF_SUPPRESS_ACCEL_WHEN_STATIONARY] = user_input[
-                    "suppress_accel_when_stationary"
-                ]
-
-            return self.async_create_entry(title="", data=options_data)
-
-        # Get current interval from options or default
-        current_fast = self.config_entry.options.get(
+        # Get current values from pending edits, options, or defaults
+        source_options = self._pending_options or self.config_entry.options
+        current_fast = source_options.get(
             CONF_UPDATE_INTERVAL_FAST, DEFAULT_UPDATE_INTERVAL_FAST_MINUTES
         )
-        current_auto_zero = self.config_entry.options.get(CONF_AUTO_ZERO_ENABLED, False)
-        current_discovery = self.config_entry.options.get(CONF_DISCOVERY_ENABLED, True)
-        current_suppress_accel = self.config_entry.options.get(
+        current_auto_zero = source_options.get(CONF_AUTO_ZERO_ENABLED, False)
+        current_discovery = source_options.get(CONF_DISCOVERY_ENABLED, True)
+        current_suppress_accel = source_options.get(
             CONF_SUPPRESS_ACCEL_WHEN_STATIONARY,
             DEFAULT_SUPPRESS_ACCEL_WHEN_STATIONARY,
         )
@@ -544,7 +662,8 @@ class AutoPiOptionsFlow(OptionsFlow):
                             mode=selector.NumberSelectorMode.BOX,
                         )
                     ),
-                    vol.Optional("update_api_key", default=False): bool,
+                    vol.Optional("update_api_key", default=self._wants_api_key): bool,
+                    vol.Optional("update_vehicles", default=self._wants_vehicles): bool,
                     vol.Optional(
                         "auto_zero_enabled",
                         default=current_auto_zero,
@@ -559,6 +678,7 @@ class AutoPiOptionsFlow(OptionsFlow):
                     ): bool,
                 }
             ),
+            errors=errors,
             description_placeholders={
                 "update_desc": "Update interval for all data",
             },
@@ -573,14 +693,14 @@ class AutoPiOptionsFlow(OptionsFlow):
         if user_input is not None:
             # Test the new API key
             api_key = user_input[CONF_API_KEY]
-            base_url = self.config_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL)
+            base_url = _normalize_base_url(self.config_entry.data.get(CONF_BASE_URL))
 
             try:
-                await _validate_api_connection(
+                vehicles = await _validate_api_connection(
                     self.hass,
                     api_key,
                     base_url,
-                    parse_vehicles=False,
+                    parse_vehicles=self._wants_vehicles,
                 )
             except AutoPiError as err:
                 errors["base"] = _map_api_error(err, context="API key validation")
@@ -588,18 +708,20 @@ class AutoPiOptionsFlow(OptionsFlow):
                 _LOGGER.exception("Unexpected error during API key validation")
                 errors["base"] = "unknown"
             else:
-                # Valid API key - update the config entry
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry,
-                    data={
-                        **self.config_entry.data,
-                        CONF_API_KEY: api_key,
-                    },
-                )
+                if self._wants_vehicles:
+                    self._pending_api_key = api_key
+                    self._vehicles = vehicles
+                    return await self.async_step_select_vehicles()
 
-                # Reload the integration
-                await self.hass.config_entries.async_reload(self.config_entry.entry_id)
-
+                new_data = {
+                    **self.config_entry.data,
+                    CONF_API_KEY: api_key,
+                }
+                new_options = {
+                    **self.config_entry.options,
+                    **self._pending_options,
+                }
+                await self._async_apply_entry_update(new_data, new_options, reload_entry=True)
                 return self.async_abort(reason="api_key_updated")
 
         return self.async_show_form(
@@ -610,4 +732,82 @@ class AutoPiOptionsFlow(OptionsFlow):
                 }
             ),
             errors=errors,
+        )
+
+    async def async_step_select_vehicles(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle in-place vehicle selection updates in options flow."""
+        existing_selected = self.config_entry.data.get(CONF_SELECTED_VEHICLES)
+        all_api_ids = [str(vehicle.id) for vehicle in self._vehicles]
+        default_selected = (
+            list(all_api_ids)
+            if existing_selected is None
+            else [str(vehicle_id) for vehicle_id in existing_selected]
+        )
+
+        if user_input is not None:
+            selected = list(
+                dict.fromkeys(
+                    str(vehicle_id) for vehicle_id in user_input.get(CONF_SELECTED_VEHICLES, [])
+                )
+            )
+            new_data = {**self.config_entry.data}
+            if self._pending_api_key is not None:
+                new_data[CONF_API_KEY] = self._pending_api_key
+
+            if existing_selected is None and all_api_ids and set(selected) == set(all_api_ids):
+                new_data.pop(CONF_SELECTED_VEHICLES, None)
+            else:
+                new_data[CONF_SELECTED_VEHICLES] = selected
+
+            previous_ids = (
+                set(all_api_ids) | _registered_vehicle_ids(self.hass, self.config_entry.entry_id)
+                if existing_selected is None
+                else {str(vehicle_id) for vehicle_id in existing_selected}
+            )
+            next_ids = (
+                previous_ids
+                if CONF_SELECTED_VEHICLES not in new_data
+                else set(new_data[CONF_SELECTED_VEHICLES])
+            )
+            removed_ids = previous_ids - next_ids
+
+            if removed_ids:
+                device_registry = dr.async_get(self.hass)
+                for vehicle_id in removed_ids:
+                    device = device_registry.async_get_device_by_identifier(
+                        (DOMAIN, f"vehicle_{vehicle_id}"),
+                        self.config_entry.entry_id,
+                    )
+                    if device is not None:
+                        device_registry.async_remove_device(device.id)
+
+            if next_ids:
+                discovery_unique_ids = {f"autopi_vehicle_{vid}" for vid in next_ids}
+                for progress in self.hass.config_entries.flow.async_progress_by_handler(DOMAIN):
+                    if progress.get("context", {}).get("unique_id") in discovery_unique_ids:
+                        self.hass.config_entries.flow.async_abort(progress["flow_id"])
+
+            new_options = {
+                **self.config_entry.options,
+                **self._pending_options,
+            }
+            data_changed = new_data != dict(self.config_entry.data)
+            if data_changed:
+                await self._async_apply_entry_update(
+                    new_data,
+                    new_options,
+                    reload_entry=self.config_entry.state is ConfigEntryState.LOADED,
+                )
+
+            return self.async_create_entry(title="", data=new_options)
+
+        vehicle_options = _build_vehicle_options(
+            self._vehicles,
+            extra_selected_ids=default_selected,
+        )
+        return self.async_show_form(
+            step_id="select_vehicles",
+            data_schema=_build_vehicle_selection_schema(vehicle_options, default_selected),
         )

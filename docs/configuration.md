@@ -50,15 +50,16 @@ Go to **Settings** → **Devices & Services** → **AutoPi** → **Configure**.
 |---------|--------------------|---------|--------|
 | `polling_interval` | Update Interval | `1` minute | `1` to `10` minutes |
 | `update_api_key` | Update API Key | off | on or off |
+| `update_vehicles` | Edit Monitored Vehicles | off | on or off |
 | `auto_zero_enabled` | Auto-zero Metrics (BETA) | off | on or off |
 | `suppress_accel_when_stationary` | Suppress Accelerometer When Stationary | on | on or off |
 | `discovery_enabled` | Auto-discover New Vehicles | on | on or off |
 
-If you turn on **Update API Key** and submit, you are asked for the new token. Other changes made in
-the same submission are not saved.
+If you turn on **Update API Key** or **Edit Monitored Vehicles** and submit, any other option
+changes made in the same submission are kept and saved when the flow completes.
 
-Changing the update interval reloads the integration. Other option changes apply at the next
-update.
+Changing the update interval, the API key, or the monitored vehicle selection reloads the
+integration. Other option changes apply at the next update.
 
 ### Update Interval
 
@@ -94,8 +95,9 @@ If a vehicle is missing from only one or two refreshes and then returns, its dev
 selection are kept.
 
 If the last selected vehicle is removed, the entry then monitors no vehicles. It does not fall back
-to every vehicle. To add one again, confirm its discovery (with **Auto-discover New Vehicles** on,
-after a restart or reload if it was offered before), or delete the integration and set it up again.
+to every vehicle. To add one again, use **Edit Monitored Vehicles** under **Configure** or confirm
+its discovery (with **Auto-discover New Vehicles** on, after a restart or reload if it was offered
+before).
 
 For an entry that covers every vehicle, check before upgrading that AutoPi lists every vehicle you
 expect. When a non-empty API response omits a vehicle, the integration removes its device and
@@ -106,8 +108,8 @@ reloaded while it was absent. If Home Assistant restarted while the vehicle was 
 integration after it returns, or confirm its discovery if **Auto-discover New Vehicles** is on.
 
 On upgrade, existing selections are preserved automatically. An entry that was already widened to
-every vehicle by an earlier release still covers every vehicle. To narrow it, delete the integration
-and set it up again.
+every vehicle by an earlier release still covers every vehicle. To narrow it, open **Configure** and
+turn on **Edit Monitored Vehicles**.
 
 ## Reauthentication
 

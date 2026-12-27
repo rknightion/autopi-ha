@@ -843,3 +843,81 @@ class TestOptionsFlowVehicleEditing:
                 devices.async_get_device_by_identifier((DOMAIN, "vehicle_456"), entry.entry_id)
                 is None
             )
+
+    async def test_update_vehicles_api_error_shows_error(
+        self, hass: HomeAssistant, mock_config_entry_data, mock_config_entry_options
+    ):
+        """Test that failing to fetch vehicles during options edit surfaces an error on init."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title="AutoPi",
+            data=mock_config_entry_data,
+            options=mock_config_entry_options,
+            entry_id="test_entry",
+            unique_id="test_unique_id",
+        )
+        entry.add_to_hass(hass)
+
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_session.get = Mock(side_effect=aiohttp.ClientError("Connection failed"))
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"],
+                user_input={
+                    "polling_interval": 6,
+                    "update_vehicles": True,
+                },
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "init"
+        assert result["errors"] == {"base": "cannot_connect"}
+
+    async def test_all_vehicles_entry_kept_when_all_remain_selected(
+        self,
+        hass: HomeAssistant,
+        mock_config_entry_options,
+        mock_api_vehicle_response,
+    ):
+        """Leaving every vehicle selected on an all-vehicles entry keeps all-vehicles mode."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title="AutoPi",
+            data={CONF_API_KEY: "test_api_key"},
+            options=mock_config_entry_options,
+            entry_id="test_entry",
+            unique_id="test_unique_id",
+        )
+        entry.add_to_hass(hass)
+
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(200, mock_api_vehicle_response)
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"],
+                user_input={
+                    "polling_interval": DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
+                    "update_vehicles": True,
+                },
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "select_vehicles"
+
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            user_input={CONF_SELECTED_VEHICLES: ["123", "456"]},
+        )
+        assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+        assert CONF_SELECTED_VEHICLES not in entry.data
