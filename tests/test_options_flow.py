@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, Mock, patch
 
+import aiohttp
+import pytest
 from homeassistant import data_entry_flow
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
@@ -389,3 +391,112 @@ class TestOptionsFlowAPIKeyUpdate:
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "api_key"
         assert result["errors"] == {"base": "unknown"}
+
+    @pytest.mark.parametrize(
+        ("status", "expected_error"),
+        [
+            (403, "insufficient_permissions"),
+            (429, "rate_limited"),
+            (500, "service_unavailable"),
+            (503, "service_unavailable"),
+            (404, "unknown"),
+        ],
+    )
+    async def test_update_api_key_http_error_mapping(
+        self,
+        hass: HomeAssistant,
+        mock_config_entry_data,
+        mock_config_entry_options,
+        status: int,
+        expected_error: str,
+    ):
+        """Test that options API key validation maps HTTP errors consistently."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title="AutoPi",
+            data=mock_config_entry_data,
+            options=mock_config_entry_options,
+            entry_id="test_entry",
+            unique_id="test_unique_id",
+        )
+        entry.add_to_hass(hass)
+
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            user_input={
+                "polling_interval": DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
+                "update_api_key": True,
+                "auto_zero_enabled": False,
+                "discovery_enabled": True,
+            },
+        )
+        assert result["step_id"] == "api_key"
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(status, text="Error")
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], user_input={CONF_API_KEY: "test_key"}
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "api_key"
+        assert result["errors"] == {"base": expected_error}
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            aiohttp.ClientError("Connection failed"),
+            TimeoutError("Request timed out"),
+        ],
+    )
+    async def test_update_api_key_network_error_shows_cannot_connect(
+        self,
+        hass: HomeAssistant,
+        mock_config_entry_data,
+        mock_config_entry_options,
+        exc: Exception,
+    ):
+        """Test that network and timeout errors during options API key update show cannot_connect."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title="AutoPi",
+            data=mock_config_entry_data,
+            options=mock_config_entry_options,
+            entry_id="test_entry",
+            unique_id="test_unique_id",
+        )
+        entry.add_to_hass(hass)
+
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            user_input={
+                "polling_interval": DEFAULT_UPDATE_INTERVAL_FAST_MINUTES,
+                "update_api_key": True,
+                "auto_zero_enabled": False,
+                "discovery_enabled": True,
+            },
+        )
+        assert result["step_id"] == "api_key"
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_session.get = Mock(side_effect=exc)
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], user_input={CONF_API_KEY: "test_key"}
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "api_key"
+        assert result["errors"] == {"base": "cannot_connect"}
