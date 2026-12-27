@@ -12,6 +12,7 @@ on:
       - ".renovaterc"
       - ".renovaterc.json"
       - ".renovaterc.json5"
+  workflow_dispatch: {}
 
 # Minimal default; write scopes are granted per-job only where needed.
 permissions:
