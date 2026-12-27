@@ -242,6 +242,79 @@ async def test_returning_vehicle_after_entry_reload(
     assert vehicle_entities() == before
 
 
+async def test_returning_vehicle_after_ha_restart(
+    hass: HomeAssistant, client: Mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An all-vehicles entry still restores a returning vehicle after HA restarts."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"api_key": "test_api_key"},
+        minor_version=2,
+        options={CONF_DISCOVERY_ENABLED: False},
+    )
+    entry.add_to_hass(hass)
+    vehicles = client.get_vehicles.return_value
+    client.get_trips.return_value = (1, [])
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    identifier = (DOMAIN, f"vehicle_{FIRST}")
+    prefix = f"{entry.entry_id}_vehicle_{FIRST}_"
+
+    def vehicle_entities() -> dict[str, str]:
+        return {
+            entity.unique_id: entity.entity_id
+            for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+            if entity.unique_id.startswith(prefix)
+        }
+
+    before = vehicle_entities()
+    assert {
+        f"{prefix}{suffix}" for suffix in ("vehicle", "events", "tracker", "movement", "trip_count")
+    } <= before.keys()
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
+
+    # Vehicle disappears from the API response.
+    client.get_vehicles.return_value = [vehicles[1]]
+    await _confirm_vehicle_absence(hass, entry)
+    assert not vehicle_entities()
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is None
+
+    # Simulate a Home Assistant restart while the vehicle is still absent.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    for key in [k for k in hass.data if isinstance(k, str) and k.startswith(DOMAIN)]:
+        hass.data.pop(key)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not vehicle_entities()
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is None
+
+    # Vehicle returns in the API response with discovery disabled.
+    client.get_vehicles.return_value = vehicles
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert vehicle_entities() == before, (
+        "Returning vehicle entities were not restored after HA restart"
+    )
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id) is not None
+    assert hass.states.get(before[f"{prefix}trip_count"]).state == "1"
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    # Subsequent refreshes keep entities intact without triggering reload loops.
+    runtime_data = entry.runtime_data
+    for coordinator in entry.runtime_data.coordinators.values():
+        await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert entry.runtime_data is runtime_data
+    assert vehicle_entities() == before
+    assert "does not generate unique IDs" not in caplog.text
+
+
 def _assert_no_ids_above_debug(caplog: pytest.LogCaptureFixture) -> None:
     """Check our log lines, leaving out the documented startup summary."""
     summary = ("AutoPi startup:", "AutoPi discovery:", "AutoPi optional endpoints")
