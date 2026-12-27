@@ -642,6 +642,7 @@ class TestFlowTranslations:
         shared_error_keys = {
             "cannot_connect",
             "invalid_auth",
+            "invalid_base_url",
             "insufficient_permissions",
             "rate_limited",
             "service_unavailable",

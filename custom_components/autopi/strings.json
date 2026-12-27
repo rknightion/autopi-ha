@@ -39,6 +39,7 @@
     "error": {
       "cannot_connect": "Failed to connect to the AutoPi API. Check Home Assistant's internet access and verify the API Base URL, then try again.",
       "invalid_auth": "Invalid AutoPi API key. Check the key or generate a new API token in my.autopi.io under Account Settings > API Tokens, and paste it without extra spaces.",
+      "invalid_base_url": "API base URL must be a valid public HTTPS URL. Verify the API Base URL and try again.",
       "insufficient_permissions": "Your AutoPi API key lacks permission to read vehicles. Update the token permissions in my.autopi.io under Account Settings > API Tokens and try again.",
       "rate_limited": "AutoPi API rate limit exceeded. Wait a few minutes before trying again.",
       "service_unavailable": "The AutoPi API returned a server error. Wait a few minutes and try again, or check the AutoPi service status.",
@@ -87,6 +88,7 @@
     "error": {
       "cannot_connect": "Failed to connect to the AutoPi API. Check Home Assistant's internet access and verify the API Base URL, then try again.",
       "invalid_auth": "Invalid AutoPi API key. Check the key or generate a new API token in my.autopi.io under Account Settings > API Tokens, and paste it without extra spaces.",
+      "invalid_base_url": "API base URL must be a valid public HTTPS URL. Verify the API Base URL and try again.",
       "insufficient_permissions": "Your AutoPi API key lacks permission to read vehicles. Update the token permissions in my.autopi.io under Account Settings > API Tokens and try again.",
       "rate_limited": "AutoPi API rate limit exceeded. Wait a few minutes before trying again.",
       "service_unavailable": "The AutoPi API returned a server error. Wait a few minutes and try again, or check the AutoPi service status.",
