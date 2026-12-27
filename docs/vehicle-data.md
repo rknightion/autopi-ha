@@ -70,6 +70,16 @@ GPS can report small speeds while a vehicle is parked. Use a threshold in automa
 Trip sensors are created once AutoPi reports at least one trip for the vehicle, including after the
 integration loads. Total distance and average speed are calculated over all trips.
 
+## Diagnostic trouble codes
+
+The vehicle DTC Count sensor uses the number of codes returned by the vehicle's DTC endpoint,
+including zero when the list is empty. If that endpoint is unsupported or a request fails, the
+integration uses the diagnostics count from the vehicle's first device when available. A successful
+DTC request restores the DTC list as the source of the count.
+
+The diagnostics fallback does not supply the Last DTC sensor or DTC events. After a temporary DTC
+request failure, the last code and its attributes can still come from an earlier DTC response.
+
 ## Availability
 
 - If the initial position or trip update fails, the integration can still load its other entities.
@@ -77,6 +87,7 @@ integration loads. Total distance and average speed are calculated over all trip
 - Entities become unavailable when the update they depend on fails or their vehicle is absent from
   the update. A missing vehicle's device and entities can also be removed; see
   [Vehicles removed from AutoPi](configuration.md#vehicles-removed-from-autopi).
+- The vehicle Events entity also requires at least one device linked to the vehicle.
 - A telemetry sensor whose field stops arriving keeps its last value for up to 30 minutes after
   that value was updated, then becomes unavailable. An auto-zero sensor follows the same rule.
 
@@ -92,6 +103,9 @@ The integration fires these on the event bus:
 | `autopi_simplified_event` | A new simplified event |
 | `autopi_dtc_event` | A new diagnostic trouble code |
 | `autopi_rfid_event` | A new RFID scan |
+
+The vehicle Events entity filters device events using the vehicle's current linked devices. Its
+`recent_events` attribute also uses the current device list.
 
 Trip events include start and end coordinates and addresses. RFID events include the token and
 user email address.
