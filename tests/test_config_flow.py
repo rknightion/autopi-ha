@@ -225,6 +225,61 @@ class TestConfigFlowUserStep:
         assert result["step_id"] == "user"
         assert result["errors"] == {"base": "unknown"}
 
+    async def test_duplicate_entry_aborts(self, hass: HomeAssistant, mock_api_vehicle_response):
+        """Test that configuring a duplicate API key and base URL aborts."""
+        existing = MockConfigEntry(
+            domain=DOMAIN,
+            data={CONF_API_KEY: "test_api_key", CONF_BASE_URL: DEFAULT_BASE_URL},
+        )
+        existing.add_to_hass(hass)
+
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_USER},
+        )
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(200, mock_api_vehicle_response)
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {CONF_API_KEY: "test_api_key", CONF_BASE_URL: f"{DEFAULT_BASE_URL}/"},
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.ABORT
+        assert result["reason"] == "already_configured"
+
+    async def test_distinct_api_key_proceeds(self, hass: HomeAssistant, mock_api_vehicle_response):
+        """Test that a distinct API key is allowed when another entry exists."""
+        existing = MockConfigEntry(
+            domain=DOMAIN,
+            data={CONF_API_KEY: "first_api_key", CONF_BASE_URL: DEFAULT_BASE_URL},
+        )
+        existing.add_to_hass(hass)
+
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession"
+        ) as mock_session_getter:
+            mock_session = AsyncMock()
+            mock_response = create_mock_aiohttp_response(200, mock_api_vehicle_response)
+            mock_session.get = Mock(return_value=mock_response)
+            mock_session_getter.return_value = mock_session
+
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": config_entries.SOURCE_USER},
+                data={CONF_API_KEY: "second_api_key", CONF_BASE_URL: DEFAULT_BASE_URL},
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "select_vehicles"
+
 
 class TestConfigFlowVehicleSelection:
     """Test the vehicle selection step."""
@@ -663,3 +718,25 @@ class TestFlowTranslations:
         assert strings["options"]["error"] == en_translations["options"]["error"]
         assert strings["config"]["abort"] == en_translations["config"]["abort"]
         assert strings["options"]["abort"] == en_translations["options"]["abort"]
+
+    def test_step_and_entity_translation_parity(self):
+        """strings.json and translations/en.json stay in parity for steps and event entities."""
+        integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
+        strings = json.loads((integration_dir / "strings.json").read_text())
+        en_translations = json.loads((integration_dir / "translations" / "en.json").read_text())
+
+        assert strings == en_translations
+        assert {
+            "user",
+            "select_vehicles",
+            "reauth_confirm",
+            "discovery_confirm",
+        } <= set(en_translations["config"]["step"])
+        assert "{vehicle}" in en_translations["config"]["step"]["discovery_confirm"]["description"]
+        assert {"init", "api_key", "select_vehicles"} <= set(en_translations["options"]["step"])
+        assert {
+            "vehicle_events",
+            "simplified_events",
+            "dtc_events",
+            "rfid_events",
+        } <= set(en_translations["entity"]["event"])
