@@ -1416,3 +1416,116 @@ class TestBaseCoordinatorAlertSummaryAndDiagnostics:
 
             assert mock_client.get_diagnostics.await_count == 1
             assert coordinator.get_vehicle_dtc_count(str(mock_vehicle.id)) == 0
+
+
+class TestSecondaryCoordinatorReauth:
+    """Regression tests for propagating reauthentication from secondary coordinators."""
+
+    @pytest.mark.parametrize(
+        "failing_method",
+        [
+            "get_most_recent_positions",
+            "get_data_fields",
+            "get_recent_stats",
+        ],
+    )
+    async def test_position_coordinator_auth_error_raises_config_entry_auth_failed(
+        self, hass, mock_client, mock_vehicle, failing_method
+    ):
+        """Position coordinator raises ConfigEntryAuthFailed on authentication errors."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        base_coord = AutoPiDataUpdateCoordinator(hass, entry)
+        base_coord.data = {"123": mock_vehicle}
+
+        mock_client.get_most_recent_positions = AsyncMock(return_value=[])
+        mock_client.get_data_fields = AsyncMock(return_value={})
+        mock_client.get_recent_stats = AsyncMock(return_value=[])
+        getattr(mock_client, failing_method).side_effect = AutoPiAuthenticationError(
+            "Invalid API key"
+        )
+
+        with patch_autopi_dependencies(mock_client):
+            pos_coord = AutoPiPositionCoordinator(hass, entry, base_coord)
+
+            with pytest.raises(ConfigEntryAuthFailed, match="Authentication failed"):
+                await pos_coord._async_update_data()
+
+    @pytest.mark.parametrize("failing_method", ["get_trips", "get_trips_page"])
+    async def test_trip_coordinator_auth_error_raises_config_entry_auth_failed(
+        self, hass, mock_client, mock_vehicle, failing_method
+    ):
+        """Trip coordinator raises ConfigEntryAuthFailed on authentication errors."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+
+        base_coord = AutoPiDataUpdateCoordinator(hass, entry)
+        base_coord.data = {"123": mock_vehicle}
+
+        mock_client.get_trips = AsyncMock(
+            return_value=(1, [_make_trip("trip-1", mock_vehicle.id, 10.0)])
+        )
+        mock_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+        getattr(mock_client, failing_method).side_effect = AutoPiAuthenticationError(
+            "Invalid API key"
+        )
+
+        with patch_autopi_dependencies(mock_client):
+            trip_coord = AutoPiTripCoordinator(hass, entry, base_coord)
+
+            with pytest.raises(ConfigEntryAuthFailed, match="Authentication failed"):
+                await trip_coord._async_update_data()
+
+    @pytest.mark.parametrize("coordinator_kind", ["position", "trip"])
+    async def test_secondary_coordinator_auth_failure_stops_polling_and_starts_reauth(
+        self, hass, mock_client, mock_vehicle, coordinator_kind
+    ):
+        """Secondary coordinators hand auth failures to Home Assistant to start reauth."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            data={"api_key": "test_key", "selected_vehicles": [str(mock_vehicle.id)]},
+        )
+        entry.add_to_hass(hass)
+        # Load the integration's config flow before the coordinator refresh.
+        await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        for flow in list(hass.config_entries.flow.async_progress_by_handler(DOMAIN)):
+            hass.config_entries.flow.async_abort(flow["flow_id"])
+
+        base_coord = AutoPiDataUpdateCoordinator(hass, entry)
+        base_coord.data = {str(mock_vehicle.id): mock_vehicle}
+
+        if coordinator_kind == "position":
+            mock_client.get_most_recent_positions = AsyncMock(return_value=[])
+            failing_mock = AsyncMock(side_effect=AutoPiAuthenticationError("Invalid API key"))
+            mock_client.get_data_fields = failing_mock
+            coordinator: AutoPiPositionCoordinator | AutoPiTripCoordinator = (
+                AutoPiPositionCoordinator(hass, entry, base_coord)
+            )
+        else:
+            failing_mock = AsyncMock(side_effect=AutoPiAuthenticationError("Invalid API key"))
+            mock_client.get_trips = failing_mock
+            coordinator = AutoPiTripCoordinator(hass, entry, base_coord)
+
+        with patch_autopi_dependencies(mock_client):
+            remove_listener = coordinator.async_add_listener(Mock())
+            try:
+                await coordinator.async_refresh()
+                await hass.async_block_till_done()
+
+                assert not coordinator.last_update_success
+                assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+                flows = list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+                assert len(flows) == 1
+                assert flows[0]["step_id"] == "reauth_confirm"
+
+                async_fire_time_changed(
+                    hass,
+                    datetime.now(UTC) + coordinator.update_interval * 2,  # ty: ignore[unsupported-operator]
+                )
+                await hass.async_block_till_done()
+                assert failing_mock.await_count == 1
+                assert list(entry.async_get_active_flows(hass, {SOURCE_REAUTH})) == flows
+            finally:
+                remove_listener()
+                await coordinator.async_shutdown()
