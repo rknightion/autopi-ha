@@ -27,16 +27,16 @@ This guide takes you from an AutoPi account to working entities in Home Assistan
 
 ## Step 2: Install the integration
 
-Follow [HACS installation](installation.md#hacs-installation) or
-[manual installation](installation.md#manual-installation), then restart Home Assistant.
+Follow the [Marketplace installation](installation.md#marketplace-installation) or
+[manual installation](installation.md#manual-installation) steps.
 
 ## Step 3: Add the integration
 
-1. Go to **Settings** → **Devices & Services** and select **+ Add Integration**.
-2. Search for **AutoPi**.
-3. Enter your **API Key**. Keep the default **API Base URL**, `https://api.autopi.io`, unless you
+1. If setup did not open automatically, go to **Settings > Devices & services > Add integration**
+   and search for **AutoPi**.
+2. Enter your **API Key**. Keep the default **API Base URL**, `https://api.autopi.io`, unless you
    have a different endpoint. The URL cannot be changed later from the options.
-4. Select the vehicles to monitor and submit.
+3. Select the vehicles to monitor and submit.
 
 ## Step 4: Set the options
 

@@ -1,13 +1,12 @@
 # autopi-ha - AutoPi vehicle telematics for Home Assistant
 
-[![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg?style=flat-square)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/release/rknightion/autopi-ha.svg?style=flat-square)](https://github.com/rknightion/autopi-ha/releases)
 [![Documentation](https://img.shields.io/badge/docs-m7kni.io-003f40.svg?style=flat-square)](https://m7kni.io/autopi-ha/)
 [![Tests](https://github.com/rknightion/autopi-ha/actions/workflows/tests.yml/badge.svg)](https://github.com/rknightion/autopi-ha/actions/workflows/tests.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/autopi-ha/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/autopi-ha)
 [![License](https://img.shields.io/github/license/rknightion/autopi-ha.svg?style=flat-square)](LICENSE)
 
-Home Assistant custom integration for [AutoPi.io](https://autopi.io) vehicle telematics, distributed through the default HACS store. It polls the AutoPi cloud API to expose GPS location, trip summaries, OBD-II diagnostics, EV high-voltage battery telemetry, fleet alerts, and vehicle events as native Home Assistant devices and entities.
+Track your [AutoPi.io](https://autopi.io) vehicles in Home Assistant with the **AutoPi** integration from the built-in Marketplace. It polls the AutoPi cloud API to expose GPS location, trip summaries, OBD-II diagnostics, EV high-voltage battery telemetry, fleet alerts, and vehicle events as native Home Assistant devices and entities.
 
 This integration is read-only and uses cloud polling (`cloud_polling`, Home Assistant Silver quality scale). It requires an AutoPi account and outbound internet access; it does not send commands to vehicles or run offline. See [When to use this](https://m7kni.io/autopi-ha/comparison/) for scope boundaries.
 
@@ -32,15 +31,16 @@ Each vehicle in your AutoPi account is registered as a Home Assistant device. Te
 - An active AutoPi account with an API token generated at [my.autopi.io](https://my.autopi.io) (**Account Settings -> API Tokens**)
 - At least one AutoPi device installed in a vehicle
 
-### Install via HACS (recommended)
+<a name="install-via-hacs-recommended"></a>
 
-If you are new to HACS, [install and configure HACS](https://www.hacs.xyz/docs/use/download/prerequisites/) first.
+### Install from the Marketplace
 
-[![Open your Home Assistant instance and install AutoPi from the default HACS store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rknightion&repository=autopi-ha&category=integration)
+You need administrator access to use the [Marketplace](https://www.home-assistant.io/integrations/marketplace/#installing-a-repository).
+For the release ZIP, see [Manual installation](#manual-installation).
 
-1. Open **HACS** in the Home Assistant sidebar and search for **AutoPi**.
-2. Open the integration and select **Download**.
-3. Restart Home Assistant.
+1. Open **Settings > Marketplace** and search for **AutoPi** (`autopi-ha`).
+2. Open the integration, select **Install**, check the version and confirm.
+3. Restart Home Assistant if prompted, then [configure AutoPi](#configure-in-home-assistant).
 
 ### Manual installation
 
@@ -50,15 +50,15 @@ gh attestation verify autopi.zip --repo rknightion/autopi-ha
 unzip autopi.zip -d /config/custom_components/autopi/
 ```
 
-See [Installation](https://m7kni.io/autopi-ha/installation/#verify-the-release-archive) for offline bundle (`autopi.zip.intoto.jsonl`) and SHA-256 checksum (`autopi.zip.sha256`) verification commands.
+See [Installation](https://m7kni.io/autopi-ha/installation/#verify-the-release-archive) for offline bundle (`autopi.zip.intoto.jsonl`) and SHA-256 checksum (`autopi.zip.sha256`) verification commands. <!-- codespell:ignore intoto -->
 
 Check that `manifest.json` is in `custom_components/autopi/` in your Home Assistant
 configuration directory, then restart Home Assistant.
 
 ### Configure in Home Assistant
 
-1. Go to **Settings -> Devices & Services -> Add Integration**.
-2. Search for **AutoPi** and enter your AutoPi API key (optional: custom API base URL, default `https://api.autopi.io`).
+1. If setup did not open automatically, go to **Settings > Devices & services > Add integration** and search for **AutoPi**.
+2. Enter your AutoPi API key (optional custom API base URL, default `https://api.autopi.io`).
 3. Select the vehicles to monitor.
 
 ## What it exposes

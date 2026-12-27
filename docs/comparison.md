@@ -14,7 +14,7 @@ back up.
 
 ## What this integration is
 
-A Home Assistant custom integration (HACS or manual install) that polls the **AutoPi cloud API**
+A Home Assistant custom integration that polls the **AutoPi cloud API**
 for vehicles on your AutoPi account and exposes them as Home Assistant devices and entities - a
 device tracker per vehicle, GPS position sensors, OBD/telemetry data field sensors
 created dynamically from whatever fields a given vehicle reports, trip, alert and diagnostic

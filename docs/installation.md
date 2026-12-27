@@ -7,7 +7,7 @@ reader: operator
 
 # Installation
 
-This page covers installing the AutoPi integration with HACS or by hand, and updating it.
+Install AutoPi from the Home Assistant Marketplace or by hand. This guide also covers updates.
 
 ## Prerequisites
 
@@ -15,7 +15,7 @@ This page covers installing the AutoPi integration with HACS or by hand, and upd
 
 | Component | Requirement | Notes |
 |-----------|------------|-------|
-| Home Assistant | 2026.12.0 or newer | HACS enforces this minimum |
+| Home Assistant | 2026.12.0 or newer | Applies to both installation methods |
 | Python | 3.14 (at least 3.14.2) | Managed by Home Assistant |
 | Network | Internet access | Required for AutoPi API communication |
 
@@ -23,15 +23,17 @@ You also need an AutoPi account with a vehicle and an API token.
 
 ## Installation Methods
 
-### HACS Installation
+### Marketplace installation
 
-[HACS](https://hacs.xyz) is the recommended method. Install HACS first with the
-[official HACS guide](https://hacs.xyz/docs/use/download/prerequisites/) if you do not have it.
+AutoPi is in the built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/#installing-a-repository)
+catalogue. You need Home Assistant administrator access to install it.
+{ #hacs-installation }
 
-1. Open **HACS** in the Home Assistant sidebar and go to **Integrations**.
-2. Search for **AutoPi** in the default repository list and open it.
-3. Select **Download** and pick the latest version.
-4. Restart Home Assistant.
+1. Open **Settings > Marketplace**. On first use, read the community software warning
+   and accept it if you want to proceed.
+2. Search for **AutoPi** and open the `autopi-ha` repository.
+3. Select **Install**, check the version and select **Install** again.
+4. Restart Home Assistant if prompted, then [set up AutoPi](getting-started.md#step-3-add-the-integration).
 
 ### Manual Installation
 
@@ -43,7 +45,7 @@ wget https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip
 
 #### Verify the release archive
 
-The release workflow attaches a build provenance attestation (`autopi.zip.intoto.jsonl`) and a SHA-256
+The release workflow attaches a build provenance attestation (`autopi.zip.intoto.jsonl`) and a SHA-256 <!-- codespell:ignore intoto -->
 checksum file (`autopi.zip.sha256`) alongside `autopi.zip`. GitHub also lists the SHA-256 digest
 for `autopi.zip` on the release page.
 
@@ -56,14 +58,14 @@ gh attestation verify autopi.zip --repo rknightion/autopi-ha --signer-workflow r
 To verify offline, download the provenance bundle and trusted root while online:
 
 ```bash
-wget https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip.intoto.jsonl
+wget https://github.com/rknightion/autopi-ha/releases/latest/download/autopi.zip.intoto.jsonl  # codespell:ignore intoto
 gh attestation trusted-root > trusted_root.jsonl
 ```
 
 Then verify using those local files:
 
 ```bash
-gh attestation verify autopi.zip --bundle autopi.zip.intoto.jsonl --custom-trusted-root trusted_root.jsonl --repo rknightion/autopi-ha --signer-workflow rknightion/autopi-ha/.github/workflows/release-please.yml
+gh attestation verify autopi.zip --bundle autopi.zip.intoto.jsonl --custom-trusted-root trusted_root.jsonl --repo rknightion/autopi-ha --signer-workflow rknightion/autopi-ha/.github/workflows/release-please.yml  # codespell:ignore intoto
 ```
 
 To verify only the SHA-256 checksum without `gh`, compare the checksum with the digest on the
@@ -92,8 +94,8 @@ Check that `/config/custom_components/autopi/manifest.json` exists, then restart
 
 ## Check the installation
 
-Go to **Settings** → **Devices & Services**, select **+ Add Integration** and search for **AutoPi**.
-If it appears, the files are in place. Continue with
+If setup did not open, go to **Settings > Devices & services > Add integration** and
+search for **AutoPi**. If it appears, the files are in place. Continue with
 [Getting started](getting-started.md#step-3-add-the-integration).
 
 ## Installation problems
@@ -108,9 +110,9 @@ If it fails to load, check that your Home Assistant version meets the minimum ab
 
 ## Updating
 
-With HACS, install the offered update and restart Home Assistant. By hand, replace the contents of
-`/config/custom_components/autopi/` with the new release and restart. Your settings are kept in Home
-Assistant and are not part of those files.
+For a Marketplace installation, go to **Settings > Updates**, select the AutoPi update and
+install it. Restart Home Assistant if prompted.
 
-The installed version is shown by HACS and recorded in
-`custom_components/autopi/manifest.json`.
+For a manual installation, replace the contents of `/config/custom_components/autopi/` with
+the new release and restart Home Assistant. Home Assistant stores your settings separately.
+You can check the installed version in `custom_components/autopi/manifest.json`.
