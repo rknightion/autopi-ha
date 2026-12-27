@@ -34,10 +34,12 @@ Each vehicle in your AutoPi account is registered as a Home Assistant device. Te
 
 ### Install via HACS (recommended)
 
+If you are new to HACS, [install and configure HACS](https://www.hacs.xyz/docs/use/download/prerequisites/) first.
+
 [![Open your Home Assistant instance and install AutoPi from the default HACS store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rknightion&repository=autopi-ha&category=integration)
 
-1. Open **HACS -> Integrations** in Home Assistant.
-2. Search for **AutoPi** in the default repository and install it.
+1. Open **HACS** in the Home Assistant sidebar and search for **AutoPi**.
+2. Open the integration and select **Download**.
 3. Restart Home Assistant.
 
 ### Manual installation
@@ -50,7 +52,8 @@ unzip autopi.zip -d /config/custom_components/autopi/
 
 See [Installation](https://m7kni.io/autopi-ha/installation/#verify-the-release-archive) for offline bundle (`autopi.zip.intoto.jsonl`) and SHA-256 checksum (`autopi.zip.sha256`) verification commands.
 
-Restart Home Assistant after extracting `custom_components/autopi`.
+Check that `manifest.json` is in `custom_components/autopi/` in your Home Assistant
+configuration directory, then restart Home Assistant.
 
 ### Configure in Home Assistant
 
