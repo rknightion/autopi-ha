@@ -1190,8 +1190,7 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "vehicle_name": vehicle.name,
                         "license_plate": vehicle.license_plate,
                         "vin": vehicle.vin,
-                        "api_key": self.config_entry.data[CONF_API_KEY],
-                        "base_url": self.config_entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
+                        "entry_id": self.config_entry.entry_id,
                     }
 
                     # Initiate discovery flow

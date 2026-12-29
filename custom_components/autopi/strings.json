@@ -11,7 +11,7 @@
         },
         "data_description": {
           "api_key": "Your AutoPi API key from the AutoPi dashboard",
-          "base_url": "The base URL for the AutoPi API"
+          "base_url": "Use a public HTTPS URL. Leave this blank to use {default_base_url}."
         }
       },
       "select_vehicles": {
@@ -19,6 +19,9 @@
         "description": "Select the vehicles you want to monitor.",
         "data": {
           "selected_vehicles": "Vehicles to Monitor"
+        },
+        "data_description": {
+          "selected_vehicles": "Leave this empty to monitor all vehicles, including any added later. Ticking every box monitors only the vehicles listed here."
         }
       },
       "reauth_confirm": {
@@ -51,7 +54,8 @@
       "no_vehicles": "No vehicles found in your AutoPi account. Confirm a vehicle is registered in my.autopi.io and that your API token has vehicle read access.",
       "reauth_successful": "API key updated successfully",
       "api_key_updated": "API key updated successfully",
-      "vehicle_added": "Vehicle added successfully"
+      "vehicle_added": "Vehicle added successfully",
+      "entry_not_found": "This vehicle discovery has expired. Its AutoPi config entry could not be found."
     }
   },
   "options": {

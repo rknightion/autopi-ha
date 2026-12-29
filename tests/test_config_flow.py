@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
+from textwrap import dedent
 from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
 import pytest
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
+from probatio import to_field_list
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.autopi.config_flow import AutoPiConfigFlow
@@ -24,6 +29,33 @@ from custom_components.autopi.const import (
 )
 
 from .conftest import create_mock_aiohttp_response
+
+
+def test_importing_config_flow_preserves_aiohttp_debug_logging():
+    """The first config flow import respects debug logging configured before import."""
+    probe = dedent("""\
+        import logging
+
+        logging.getLogger("custom_components.autopi").setLevel(logging.DEBUG)
+        logger = logging.getLogger("aiohttp")
+        logger.setLevel(logging.DEBUG)
+        logger.propagate = True
+
+        import custom_components.autopi.config_flow
+
+        assert (logger.level, logger.propagate) == (logging.DEBUG, True), (
+            "Config flow import changed the aiohttp logger"
+        )
+        """)
+    result = subprocess.run(  # noqa: S603 - run the current interpreter with a fixed probe
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[1],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 class TestConfigFlowUserStep:
@@ -106,27 +138,32 @@ class TestConfigFlowUserStep:
         assert result["step_id"] == "user"
         assert result["errors"] == {"base": "invalid_auth"}
 
-    async def test_connection_error_shows_error(self, hass: HomeAssistant):
-        """Test that connection error shows cannot_connect error."""
-        flow = AutoPiConfigFlow()
-        flow.hass = hass
+    async def test_connection_error_preserves_custom_base_url(self, hass: HomeAssistant):
+        """The connection error form keeps the submitted URL, but not the API key."""
+        manager = hass.config_entries.flow
+        result = await manager.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+        custom_url = "https://api.autopi.example/custom/"
 
-        # Mock connection failure
+        session = Mock()
+        session.get.side_effect = aiohttp.ClientError("Connection failed")
         with patch(
-            "custom_components.autopi.config_flow.async_get_clientsession"
-        ) as mock_session_getter:
-            mock_session = AsyncMock()
-            # Make get() raise immediately (not as a coroutine)
-            mock_session.get = Mock(side_effect=aiohttp.ClientError("Connection failed"))
-            mock_session_getter.return_value = mock_session
-
-            result = await flow.async_step_user(
-                {CONF_API_KEY: "test_key", CONF_BASE_URL: DEFAULT_BASE_URL}
+            "custom_components.autopi.config_flow.async_get_clientsession", return_value=session
+        ):
+            result = await manager.async_configure(
+                result["flow_id"], user_input={CONF_API_KEY: "test_key", CONF_BASE_URL: custom_url}
             )
 
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "user"
         assert result["errors"] == {"base": "cannot_connect"}
+        serialized = to_field_list(result["data_schema"], custom_serializer=cv.custom_serializer)
+        assert isinstance(serialized, list)
+        fields = {field["name"]: field for field in serialized}
+        assert fields[CONF_BASE_URL].get("description", {}).get("suggested_value") == custom_url, (
+            "Retry form lost the submitted base URL"
+        )
+        assert "suggested_value" not in fields[CONF_API_KEY].get("description", {})
+        assert "default" not in fields[CONF_API_KEY]
 
     async def test_no_vehicles_aborts_flow(self, hass: HomeAssistant):
         """Test that no vehicles found aborts the flow."""
@@ -607,17 +644,17 @@ class TestConfigFlowDiscovery:
 
     async def test_discovery_flow_shows_confirmation(self, hass: HomeAssistant):
         """Test that discovery flow shows confirmation form."""
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
         flow = AutoPiConfigFlow()
         flow.hass = hass
-        # Initialize context dict properly (not immutable)
         flow.context = {}
 
         discovery_info = {
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
             "license_plate": "NEW123",
-            "api_key": "test_api_key",
-            "base_url": "https://api.autopi.io",
+            "entry_id": entry.entry_id,
         }
 
         result = await flow.async_step_discovery(discovery_info)
@@ -655,8 +692,7 @@ class TestConfigFlowDiscovery:
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
             "license_plate": "NEW123",
-            "api_key": mock_config_entry_data[CONF_API_KEY],
-            "base_url": "https://api.autopi.io",
+            "entry_id": entry.entry_id,
         }
 
         # Start discovery
@@ -672,17 +708,17 @@ class TestConfigFlowDiscovery:
 
     async def test_discovery_decline_shows_form(self, hass: HomeAssistant):
         """Test that declining discovery shows form again (for user to choose)."""
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
         flow = AutoPiConfigFlow()
         flow.hass = hass
-        # Initialize context dict properly (not immutable)
         flow.context = {}
 
         discovery_info = {
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
             "license_plate": "NEW123",
-            "api_key": "test_api_key",
-            "base_url": "https://api.autopi.io",
+            "entry_id": entry.entry_id,
         }
 
         # Start discovery
@@ -716,8 +752,7 @@ async def test_discovery_confirm_keeps_an_all_vehicles_entry(hass: HomeAssistant
         {
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
-            "api_key": "test_api_key",
-            "base_url": DEFAULT_BASE_URL,
+            "entry_id": entry.entry_id,
         }
     )
 
@@ -765,8 +800,7 @@ async def test_discovery_confirm_reloads_loaded_entry_once(
             data={
                 "vehicle_id": "456",
                 "vehicle_name": "Second Vehicle",
-                "api_key": "test_api_key",
-                "base_url": DEFAULT_BASE_URL,
+                "entry_id": entry.entry_id,
             },
         )
         assert result["type"] == data_entry_flow.FlowResultType.FORM
@@ -786,6 +820,81 @@ async def test_discovery_confirm_reloads_loaded_entry_once(
     assert entry.data[CONF_SELECTED_VEHICLES] == ["123", "456"]
     mock_reload.assert_awaited_once_with(entry.entry_id)
     assert not hass.data.get(RELOAD_SUPPRESS_LISTENER_KEY)
+
+
+@pytest.mark.parametrize("remove_entry", [False, True], ids=["rotated-key", "removed-entry"])
+async def test_pending_discovery_stays_bound_to_its_entry(
+    hass: HomeAssistant,
+    mock_autopi_client,
+    mock_config_entry_data,
+    mock_vehicle,
+    mock_vehicle_2,
+    remove_entry: bool,
+):
+    """A discovery raised by polling can only change the entry that found the vehicle."""
+    mock_autopi_client.get_vehicles.return_value = [mock_vehicle]
+    mock_autopi_client.get_trips.return_value = (0, [])
+    mock_autopi_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**mock_config_entry_data, CONF_SELECTED_VEHICLES: ["123"]},
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+    manager = hass.config_entries.flow
+
+    with (
+        patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_autopi_client),
+        patch("custom_components.autopi.coordinator.async_get_clientsession"),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        mock_autopi_client.get_vehicles.return_value = [mock_vehicle, mock_vehicle_2]
+        with patch.object(manager, "async_init", wraps=manager.async_init) as init_discovery:
+            await entry.runtime_data.coordinator.async_refresh()
+        (pending,) = manager.async_progress_by_handler(DOMAIN)
+
+        if remove_entry:
+            await hass.config_entries.async_remove(entry.entry_id)
+        else:
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_API_KEY: "new_key"}
+            )
+        await hass.async_block_till_done()
+
+        result = await manager.async_configure(pending["flow_id"], user_input={})
+        await hass.async_block_till_done()
+
+    assert hass.config_entries.async_entries(DOMAIN) == ([] if remove_entry else [entry]), (
+        "Pending discovery must not create another AutoPi entry"
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    if remove_entry:
+        assert result["reason"] == "entry_not_found"
+    else:
+        assert result["reason"] == "vehicle_added"
+        assert entry.data[CONF_API_KEY] == "new_key"
+        assert entry.data[CONF_SELECTED_VEHICLES] == ["123", "456"]
+
+    init_discovery.assert_awaited_once()
+    discovery_data = init_discovery.await_args.kwargs["data"]
+    assert discovery_data["entry_id"] == entry.entry_id
+    assert CONF_API_KEY not in discovery_data
+    assert CONF_BASE_URL not in discovery_data
+
+
+async def test_pending_discovery_without_entry_id_aborts(hass: HomeAssistant):
+    """Discovery data from before entry binding must not start a confirmation."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_DISCOVERY},
+        data={"vehicle_id": "789", "vehicle_name": "New Vehicle", CONF_API_KEY: "old_key"},
+    )
+
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "entry_not_found"
+    assert not hass.config_entries.async_entries(DOMAIN)
 
 
 async def test_reauth_confirm_reloads_loaded_entry_once(
@@ -886,6 +995,33 @@ class TestFlowTranslations:
         assert strings["options"]["error"] == en_translations["options"]["error"]
         assert strings["config"]["abort"] == en_translations["config"]["abort"]
         assert strings["options"]["abort"] == en_translations["options"]["abort"]
+
+    def test_setup_vehicle_field_has_guidance(self):
+        """Initial vehicle selection exposes a field hint in both translation sources."""
+        integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
+        for filename in ("strings.json", "translations/en.json"):
+            payload = json.loads((integration_dir / filename).read_text())
+            step = payload["config"]["step"]["select_vehicles"]
+            assert step.get("data_description", {}).get(CONF_SELECTED_VEHICLES), (
+                "Missing setup vehicle field hint"
+            )
+
+    async def test_setup_base_url_hint_uses_description_placeholder(self, hass: HomeAssistant):
+        """Both setup hints can render the default endpoint without a literal URL."""
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "user"
+        placeholders = result["description_placeholders"]
+        integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
+        for filename in ("strings.json", "translations/en.json"):
+            payload = json.loads((integration_dir / filename).read_text())
+            hint = payload["config"]["step"]["user"]["data_description"][CONF_BASE_URL]
+            assert "://" not in hint, "Supply the setup URL via a description placeholder"
+            assert "HTTPS" in hint
+            assert placeholders is not None
+            assert "https://api.autopi.io" in hint.format_map(placeholders)
 
     def test_step_and_entity_translation_parity(self):
         """strings.json and translations/en.json stay in parity for steps and event entities."""

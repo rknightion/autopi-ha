@@ -61,16 +61,6 @@ _API_KEY_SELECTOR = selector.TextSelector(
     selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
 )
 
-# Configure third-party logging for config flow
-loggers_to_configure = [
-    "aiohttp",
-]
-
-for logger_name in loggers_to_configure:
-    logger = logging.getLogger(logger_name)
-    logger.setLevel(logging.ERROR)
-    logger.propagate = False
-
 
 async def _validate_api_connection(
     hass: HomeAssistant,
@@ -355,16 +345,22 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     _LOGGER.exception("Unexpected error during API connection test")
                     errors["base"] = "unknown"
 
-        # Show the form
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
+                vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
+            }
+        )
+        if user_input is not None and CONF_BASE_URL in user_input:
+            schema = self.add_suggested_values_to_schema(
+                schema, {CONF_BASE_URL: user_input[CONF_BASE_URL]}
+            )
+
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
-                    vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
-                }
-            ),
+            data_schema=schema,
             errors=errors,
+            description_placeholders={"default_base_url": DEFAULT_BASE_URL},
         )
 
     async def async_step_select_vehicles(
@@ -468,54 +464,35 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         Returns:
             ConfigFlowResult
         """
+        entry_id = self._discovered_vehicle.get("entry_id")
+        if (
+            entry_id is None
+            or (entry := self.hass.config_entries.async_get_entry(entry_id)) is None
+        ):
+            return self.async_abort(reason="entry_not_found")
+
         if user_input is not None:
-            # User confirmed - add this vehicle to existing config entry
             vehicle_id = self._discovered_vehicle["vehicle_id"]
+            selected_vehicles = entry.data.get(CONF_SELECTED_VEHICLES)
 
-            # Find existing config entry with same API key
-            existing_entry = None
-            for entry in self._async_current_entries():
-                if entry.data.get(CONF_API_KEY) == self._discovered_vehicle["api_key"]:
-                    existing_entry = entry
-                    break
-
-            if existing_entry:
-                selected_vehicles = existing_entry.data.get(CONF_SELECTED_VEHICLES)
-
-                # With no selection the entry covers every vehicle. Adding an id would
-                # narrow it to that one, so only reload it to create the entities.
-                if selected_vehicles is None:
-                    await self.hass.config_entries.async_reload(existing_entry.entry_id)
-                elif vehicle_id not in selected_vehicles:
-                    selected_vehicles = [*selected_vehicles, vehicle_id]
-
-                    await _async_apply_entry_update(
-                        self.hass,
-                        existing_entry,
-                        data={
-                            **existing_entry.data,
-                            CONF_SELECTED_VEHICLES: selected_vehicles,
-                        },
-                        reload_entry=True,
-                    )
-
-                    _LOGGER.debug("Added vehicle %s to existing AutoPi config entry", vehicle_id)
-
-                return self.async_abort(reason="vehicle_added")
-            else:
-                # No existing entry - create new one with just this vehicle
-                base_url = validate_base_url(
-                    self._discovered_vehicle.get("base_url", DEFAULT_BASE_URL)
-                )
-                return self.async_create_entry(
-                    title=DEFAULT_NAME,
+            # With no selection the entry covers every vehicle. Adding an id would
+            # narrow it to that one, so only reload it to create the entities.
+            if selected_vehicles is None:
+                await self.hass.config_entries.async_reload(entry_id)
+            elif vehicle_id not in selected_vehicles:
+                await _async_apply_entry_update(
+                    self.hass,
+                    entry,
                     data={
-                        CONF_API_KEY: self._discovered_vehicle["api_key"],
-                        CONF_BASE_URL: base_url,
-                        CONF_SELECTED_VEHICLES: [vehicle_id],
-                        CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL_MINUTES,
+                        **entry.data,
+                        CONF_SELECTED_VEHICLES: [*selected_vehicles, vehicle_id],
                     },
+                    reload_entry=True,
                 )
+
+                _LOGGER.debug("Added vehicle %s to existing AutoPi config entry", vehicle_id)
+
+            return self.async_abort(reason="vehicle_added")
 
         # Show confirmation form
         vehicle_name = self._discovered_vehicle["vehicle_name"]
@@ -690,9 +667,6 @@ class AutoPiOptionsFlow(OptionsFlow):
                 }
             ),
             errors=errors,
-            description_placeholders={
-                "update_desc": "Update interval for all data",
-            },
         )
 
     async def async_step_api_key(
@@ -770,7 +744,8 @@ class AutoPiOptionsFlow(OptionsFlow):
                 )
             )
             new_data = {**self.config_entry.data}
-            if self._pending_api_key is not None:
+            has_pending_api_key = self._pending_api_key is not None
+            if has_pending_api_key:
                 new_data[CONF_API_KEY] = self._pending_api_key
 
             if existing_selected is None and all_api_ids and set(selected) == set(all_api_ids):
@@ -816,13 +791,13 @@ class AutoPiOptionsFlow(OptionsFlow):
                 and (set(selected) - _initialized_vehicle_ids(self.hass, self.config_entry))
             )
             data_changed = new_data != dict(self.config_entry.data)
-            if data_changed or has_uninitialized_selected:
+            if data_changed or has_uninitialized_selected or has_pending_api_key:
                 await _async_apply_entry_update(
                     self.hass,
                     self.config_entry,
                     data=new_data,
                     options=new_options,
-                    reload_entry=is_loaded,
+                    reload_entry=is_loaded or has_pending_api_key,
                 )
 
             return self.async_create_entry(title="", data=new_options)
