@@ -55,6 +55,7 @@ class TestOptionsFlowInit:
 
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "init"
+        assert not result["description_placeholders"], "Unused options description placeholder"
 
     async def test_options_form_shows_current_values(
         self, hass: HomeAssistant, mock_config_entry_data

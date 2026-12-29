@@ -959,6 +959,16 @@ class TestFlowTranslations:
         assert strings["config"]["abort"] == en_translations["config"]["abort"]
         assert strings["options"]["abort"] == en_translations["options"]["abort"]
 
+    def test_setup_vehicle_field_has_guidance(self):
+        """Initial vehicle selection exposes a field hint in both translation sources."""
+        integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
+        for filename in ("strings.json", "translations/en.json"):
+            payload = json.loads((integration_dir / filename).read_text())
+            step = payload["config"]["step"]["select_vehicles"]
+            assert step.get("data_description", {}).get(CONF_SELECTED_VEHICLES), (
+                "Missing setup vehicle field hint"
+            )
+
     def test_step_and_entity_translation_parity(self):
         """strings.json and translations/en.json stay in parity for steps and event entities."""
         integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
