@@ -137,6 +137,14 @@ jobs:
       contents: read
     uses: rknightion/.github/.github/workflows/privacy-sweep.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
 
+  # Dependency review compares the pull request's base and head, so it does not run on pushes.
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: rknightion/.github/.github/workflows/dependency-review.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
+
   # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
   zizmor:
     permissions:
@@ -162,6 +170,7 @@ jobs:
       - hacs
       - ac-evidence
       - privacy-sweep
+      - dependency-review
       - zizmor
     # contents/pull-requests read: the folded backlog freeze step below lists the pull request's files.
     permissions:
@@ -182,10 +191,12 @@ jobs:
         env:
           AC_EVIDENCE: ${{ needs.ac-evidence.result }}
           PRIVACY_SWEEP: ${{ needs.privacy-sweep.result }}
+          DEPENDENCY_REVIEW: ${{ needs.dependency-review.result }}
           ZIZMOR: ${{ needs.zizmor.result }}
         run: |
-          if [[ "$AC_EVIDENCE" != "success" || "$PRIVACY_SWEEP" != "success" || "$ZIZMOR" != "success" ]]; then
-            echo "ac-evidence: ${AC_EVIDENCE}, privacy-sweep: ${PRIVACY_SWEEP}, zizmor: ${ZIZMOR}; all must pass on a pull request"
+          if [[ "$AC_EVIDENCE" != "success" || "$PRIVACY_SWEEP" != "success" ||
+                "$DEPENDENCY_REVIEW" != "success" || "$ZIZMOR" != "success" ]]; then
+            echo "ac-evidence: ${AC_EVIDENCE}, privacy-sweep: ${PRIVACY_SWEEP}, dependency-review: ${DEPENDENCY_REVIEW}, zizmor: ${ZIZMOR}; all must pass on a pull request"
             exit 1
           fi
       # The Backlog.md board is retired: issues are the queue. A pull request may delete files under
