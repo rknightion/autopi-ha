@@ -356,7 +356,12 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 schema, {CONF_BASE_URL: user_input[CONF_BASE_URL]}
             )
 
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"default_base_url": DEFAULT_BASE_URL},
+        )
 
     async def async_step_select_vehicles(
         self, user_input: dict[str, Any] | None = None

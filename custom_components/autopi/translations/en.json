@@ -11,7 +11,7 @@
         },
         "data_description": {
           "api_key": "Your AutoPi API key from the AutoPi dashboard",
-          "base_url": "Use a public HTTPS URL. Leave this blank to use https://api.autopi.io."
+          "base_url": "Use a public HTTPS URL. Leave this blank to use {default_base_url}."
         }
       },
       "select_vehicles": {
