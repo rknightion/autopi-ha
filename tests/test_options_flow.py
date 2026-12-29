@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import aiohttp
 import pytest
 from homeassistant import data_entry_flow
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -26,6 +27,7 @@ from custom_components.autopi.const import (
     MIN_SCAN_INTERVAL_MINUTES,
     RELOAD_SUPPRESS_LISTENER_KEY,
 )
+from custom_components.autopi.exceptions import AutoPiAuthenticationError
 
 from .conftest import create_mock_aiohttp_response
 
@@ -844,6 +846,69 @@ class TestOptionsFlowVehicleEditing:
                 devices.async_get_device_by_identifier((DOMAIN, "vehicle_456"), entry.entry_id)
                 is None
             )
+
+    @pytest.mark.parametrize("change_selection", [True, False], ids=["edit", "resubmit"])
+    async def test_combined_edit_recovers_entry_in_setup_error(
+        self,
+        hass: HomeAssistant,
+        mock_autopi_client,
+        mock_config_entry_data,
+        mock_vehicle,
+        mock_vehicle_2,
+        mock_api_vehicle_response,
+        change_selection: bool,
+    ):
+        """Submitting a working key and vehicle selection recovers a failed entry."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            data={**mock_config_entry_data, CONF_SELECTED_VEHICLES: ["123"]},
+            options={CONF_DISCOVERY_ENABLED: False},
+            minor_version=2,
+        )
+        entry.add_to_hass(hass)
+        mock_autopi_client.get_vehicles.side_effect = AutoPiAuthenticationError("Invalid key")
+        mock_autopi_client.get_vehicles.return_value = [mock_vehicle, mock_vehicle_2]
+        mock_autopi_client.get_trips.return_value = (0, [])
+        mock_autopi_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+
+        session = Mock()
+        session.get.return_value = create_mock_aiohttp_response(200, mock_api_vehicle_response)
+        with (
+            patch(
+                "custom_components.autopi.coordinator.AutoPiClient", return_value=mock_autopi_client
+            ),
+            patch("custom_components.autopi.coordinator.async_get_clientsession"),
+            patch(
+                "custom_components.autopi.config_flow.async_get_clientsession", return_value=session
+            ),
+        ):
+            assert not await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+            assert entry.state is ConfigEntryState.SETUP_ERROR
+
+            mock_autopi_client.get_vehicles.side_effect = None
+            submitted_key = "rotated_key" if change_selection else entry.data[CONF_API_KEY]
+            selected = ["456"] if change_selection else ["123"]
+            options = hass.config_entries.options
+            result = await options.async_init(entry.entry_id)
+            result = await options.async_configure(
+                result["flow_id"], user_input={"update_api_key": True, "update_vehicles": True}
+            )
+            assert result["step_id"] == "api_key"
+            result = await options.async_configure(
+                result["flow_id"], user_input={CONF_API_KEY: submitted_key}
+            )
+            assert result["step_id"] == "select_vehicles"
+            result = await options.async_configure(
+                result["flow_id"], user_input={CONF_SELECTED_VEHICLES: selected}
+            )
+            await hass.async_block_till_done()
+
+        assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+        assert entry.state is ConfigEntryState.LOADED, "Combined edit did not reload failed entry"
+        assert entry.data[CONF_API_KEY] == submitted_key
+        assert entry.data[CONF_SELECTED_VEHICLES] == selected
+        assert set(entry.runtime_data.coordinator.data) == set(selected)
 
     async def test_update_vehicles_api_error_shows_error(
         self, hass: HomeAssistant, mock_config_entry_data, mock_config_entry_options
