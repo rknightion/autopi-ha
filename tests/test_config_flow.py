@@ -13,7 +13,9 @@ import aiohttp
 import pytest
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
+from probatio import to_field_list
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.autopi.config_flow import AutoPiConfigFlow
@@ -136,27 +138,32 @@ class TestConfigFlowUserStep:
         assert result["step_id"] == "user"
         assert result["errors"] == {"base": "invalid_auth"}
 
-    async def test_connection_error_shows_error(self, hass: HomeAssistant):
-        """Test that connection error shows cannot_connect error."""
-        flow = AutoPiConfigFlow()
-        flow.hass = hass
+    async def test_connection_error_preserves_custom_base_url(self, hass: HomeAssistant):
+        """The connection error form keeps the submitted URL, but not the API key."""
+        manager = hass.config_entries.flow
+        result = await manager.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+        custom_url = "https://api.autopi.example/custom/"
 
-        # Mock connection failure
+        session = Mock()
+        session.get.side_effect = aiohttp.ClientError("Connection failed")
         with patch(
-            "custom_components.autopi.config_flow.async_get_clientsession"
-        ) as mock_session_getter:
-            mock_session = AsyncMock()
-            # Make get() raise immediately (not as a coroutine)
-            mock_session.get = Mock(side_effect=aiohttp.ClientError("Connection failed"))
-            mock_session_getter.return_value = mock_session
-
-            result = await flow.async_step_user(
-                {CONF_API_KEY: "test_key", CONF_BASE_URL: DEFAULT_BASE_URL}
+            "custom_components.autopi.config_flow.async_get_clientsession", return_value=session
+        ):
+            result = await manager.async_configure(
+                result["flow_id"], user_input={CONF_API_KEY: "test_key", CONF_BASE_URL: custom_url}
             )
 
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "user"
         assert result["errors"] == {"base": "cannot_connect"}
+        serialized = to_field_list(result["data_schema"], custom_serializer=cv.custom_serializer)
+        assert isinstance(serialized, list)
+        fields = {field["name"]: field for field in serialized}
+        assert fields[CONF_BASE_URL].get("description", {}).get("suggested_value") == custom_url, (
+            "Retry form lost the submitted base URL"
+        )
+        assert "suggested_value" not in fields[CONF_API_KEY].get("description", {})
+        assert "default" not in fields[CONF_API_KEY]
 
     async def test_no_vehicles_aborts_flow(self, hass: HomeAssistant):
         """Test that no vehicles found aborts the flow."""
