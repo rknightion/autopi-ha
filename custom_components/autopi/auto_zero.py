@@ -43,6 +43,7 @@ AUTO_ZERO_METRICS = {
     "obd.engine_load.value": "Engine Load (OBD)",
     "obd.rpm.value": "Engine RPM (OBD)",
     "obd.run_time.value": "Engine Run Time (OBD)",
+    "obd.fuel_rate.value": "Fuel Rate (OBD)",
     "std.fuel_used_gps.value": "Fuel Used (GPS)",
     "obd.throttle_pos.value": "Throttle Position (OBD)",
     "obd.speed.value": "Vehicle Speed (OBD)",
