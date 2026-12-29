@@ -461,16 +461,15 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                             err,
                         )
 
-                # Charging sessions
+                # Use a rolling window so December sessions are still visible in January.
                 if self.is_endpoint_supported(ENDPOINT_KEY_CHARGING_SESSIONS, vehicle_id):
                     try:
                         self._total_api_calls += 1
-                        year_start = datetime(now_utc.year, 1, 1, tzinfo=UTC)
                         sessions = await self._client.get_charging_sessions(
                             vehicle.id,
                             ["vehicle/battery/charging"],
                             ["vehicle/battery/discharging"],
-                            _format_utc(year_start),
+                            _format_utc(now_utc - timedelta(days=365)),
                             _format_utc(now_utc),
                         )
                         latest_session = None
