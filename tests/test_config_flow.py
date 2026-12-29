@@ -788,6 +788,81 @@ async def test_discovery_confirm_reloads_loaded_entry_once(
     assert not hass.data.get(RELOAD_SUPPRESS_LISTENER_KEY)
 
 
+@pytest.mark.parametrize("remove_entry", [False, True], ids=["rotated-key", "removed-entry"])
+async def test_pending_discovery_stays_bound_to_its_entry(
+    hass: HomeAssistant,
+    mock_autopi_client,
+    mock_config_entry_data,
+    mock_vehicle,
+    mock_vehicle_2,
+    remove_entry: bool,
+):
+    """A discovery raised by polling can only change the entry that found the vehicle."""
+    mock_autopi_client.get_vehicles.return_value = [mock_vehicle]
+    mock_autopi_client.get_trips.return_value = (0, [])
+    mock_autopi_client.get_trips_page = AsyncMock(return_value={"count": 0, "results": []})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**mock_config_entry_data, CONF_SELECTED_VEHICLES: ["123"]},
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+    manager = hass.config_entries.flow
+
+    with (
+        patch("custom_components.autopi.coordinator.AutoPiClient", return_value=mock_autopi_client),
+        patch("custom_components.autopi.coordinator.async_get_clientsession"),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        mock_autopi_client.get_vehicles.return_value = [mock_vehicle, mock_vehicle_2]
+        with patch.object(manager, "async_init", wraps=manager.async_init) as init_discovery:
+            await entry.runtime_data.coordinator.async_refresh()
+        (pending,) = manager.async_progress_by_handler(DOMAIN)
+
+        if remove_entry:
+            await hass.config_entries.async_remove(entry.entry_id)
+        else:
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_API_KEY: "new_key"}
+            )
+        await hass.async_block_till_done()
+
+        result = await manager.async_configure(pending["flow_id"], user_input={})
+        await hass.async_block_till_done()
+
+    assert hass.config_entries.async_entries(DOMAIN) == ([] if remove_entry else [entry]), (
+        "Pending discovery must not create another AutoPi entry"
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    if remove_entry:
+        assert result["reason"] == "entry_not_found"
+    else:
+        assert result["reason"] == "vehicle_added"
+        assert entry.data[CONF_API_KEY] == "new_key"
+        assert entry.data[CONF_SELECTED_VEHICLES] == ["123", "456"]
+
+    init_discovery.assert_awaited_once()
+    discovery_data = init_discovery.await_args.kwargs["data"]
+    assert discovery_data["entry_id"] == entry.entry_id
+    assert CONF_API_KEY not in discovery_data
+    assert CONF_BASE_URL not in discovery_data
+
+
+async def test_pending_discovery_without_entry_id_aborts(hass: HomeAssistant):
+    """Discovery data from before entry binding must not start a confirmation."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_DISCOVERY},
+        data={"vehicle_id": "789", "vehicle_name": "New Vehicle", CONF_API_KEY: "old_key"},
+    )
+
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "entry_not_found"
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
 async def test_reauth_confirm_reloads_loaded_entry_once(
     hass: HomeAssistant,
     mock_autopi_client,
