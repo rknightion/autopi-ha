@@ -68,7 +68,6 @@ def mock_autopi_client():
     client.get_vehicles = AsyncMock(return_value={})
     client.get_data_fields = AsyncMock(return_value={})
     client.get_fleet_alerts = AsyncMock(return_value=(0, []))
-    client.get_fleet_alerts_summary = AsyncMock(return_value=None)
     client.get_vehicle_alerts = AsyncMock(return_value={"count": 0, "results": []})
     client.get_charging_sessions = AsyncMock(return_value=[])
     client.get_diagnostics = AsyncMock(return_value={"count": 0, "results": []})

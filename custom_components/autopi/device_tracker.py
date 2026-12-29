@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import AutoPiDataUpdateCoordinator
 from .entities.base import AutoPiVehicleEntity
-from .types import AutoPiConfigEntry
+from .types import AutoPiConfigEntry, estimate_location_accuracy
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -100,26 +100,10 @@ class AutoPiDeviceTracker(AutoPiVehicleEntity, TrackerEntity):
         if self.vehicle and self.vehicle.data_fields:
             nsat_field = self.vehicle.data_fields.get("track.pos.nsat")
             if nsat_field and nsat_field.last_value is not None:
-                num_satellites = int(nsat_field.last_value)
-                if num_satellites < 4:
-                    return 100
-                elif num_satellites == 4:
-                    return 30
-                elif num_satellites == 5:
-                    return 20
-                elif num_satellites == 6:
-                    return 15
-                elif num_satellites == 7:
-                    return 11
-                elif num_satellites in (8, 9):
-                    return 8
-                elif num_satellites in (10, 11):
-                    return 5
-                else:  # 12+
-                    return 3
+                return round(estimate_location_accuracy(int(nsat_field.last_value)))
         # Fallback to position if available
         if self.vehicle and self.vehicle.position:
-            return int(self.vehicle.position.location_accuracy)
+            return round(self.vehicle.position.location_accuracy)
         return 0
 
     @property
