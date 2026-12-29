@@ -671,9 +671,6 @@ class AutoPiOptionsFlow(OptionsFlow):
                 }
             ),
             errors=errors,
-            description_placeholders={
-                "update_desc": "Update interval for all data",
-            },
         )
 
     async def async_step_api_key(
