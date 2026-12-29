@@ -17,10 +17,12 @@ from homeassistant.const import (
 )
 from homeassistant.core import State
 
-from custom_components.autopi.auto_zero import AutoZeroManager
+from custom_components.autopi.auto_zero import AUTO_ZERO_METRICS, AutoZeroManager
 from custom_components.autopi.const import CONF_AUTO_ZERO_ENABLED, DATA_FIELD_TIMEOUT_MINUTES
 from custom_components.autopi.data_field_sensors import (
+    FIELD_ID_TO_SENSOR_CLASS,
     AmbientTemperatureSensor,
+    AutoPiAutoZeroDataFieldSensor,
     AutoPiDataFieldSensor,
     BatteryChargeLevelSensor,
     BatteryChargingStateSensor,
@@ -539,6 +541,39 @@ class TestSensorCreation:
             # Should still create valid sensors and log error for failed one
             assert len(sensors) == 1  # Only battery sensor created
             assert "Failed to create sensor" in caplog.text
+
+
+def test_auto_zero_sensor_fields_are_registered(mock_coordinator):
+    """Every auto-zero sensor used by the factory has a registered field."""
+    sensor_fields = {
+        sensor_class(mock_coordinator, "123")._field_id
+        for sensor_class in FIELD_ID_TO_SENSOR_CLASS.values()
+        if issubclass(sensor_class, AutoPiAutoZeroDataFieldSensor)
+    }
+    missing_fields = sensor_fields - AUTO_ZERO_METRICS.keys()
+
+    assert not missing_fields, (
+        f"Auto-zero sensor fields missing from registry: {sorted(missing_fields)}"
+    )
+
+
+def test_auto_zero_fuel_rate_ecu_stale_reading(mock_coordinator, mock_vehicle):
+    """The ECU fuel rate entity publishes zero when enabled and stale."""
+    reading = create_data_field(
+        "obd.fuel_rate", "value", 1.5, last_update=datetime.now(UTC) - timedelta(hours=2)
+    )
+    mock_vehicle.data_fields = {reading.field_id: reading}
+    mock_coordinator.data = {"123": mock_vehicle}
+    mock_coordinator.config_entry.options = {CONF_AUTO_ZERO_ENABLED: True}
+    (sensor,) = create_data_field_sensors(mock_coordinator, "123", {reading.field_id})
+
+    with patch(
+        "custom_components.autopi.data_field_sensors.get_auto_zero_manager",
+        return_value=AutoZeroManager(),
+    ):
+        assert sensor.native_value == 0
+        assert sensor.extra_state_attributes["auto_zero_enabled"] is True
+        assert sensor.extra_state_attributes["auto_zero_active"] is True
 
 
 async def test_zeroed_state_is_restored_from_the_published_attribute(
