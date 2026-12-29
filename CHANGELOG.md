@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.4](https://github.com/rknightion/autopi-ha/compare/v0.12.3...v0.12.4) (2026-12-29)
+
+
+### Documentation
+
+* refresh documentation for changes since v0.12.2 ([#848](https://github.com/rknightion/autopi-ha/issues/848)) ([5017340](https://github.com/rknightion/autopi-ha/commit/50173400299469dba804df65711f21eb6a011719))
+
+
+### Miscellaneous Chores
+
+* **vended:** sync from rknightion/.github main ([#850](https://github.com/rknightion/autopi-ha/issues/850)) ([cb03adc](https://github.com/rknightion/autopi-ha/commit/cb03adc0d4dd1e24b4ecd9f846462af17d1d9e8c))
+
 ## [0.12.3](https://github.com/rknightion/autopi-ha/compare/v0.12.2...v0.12.3) (2026-12-29)
 
 
