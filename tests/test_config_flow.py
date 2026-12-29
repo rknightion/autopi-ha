@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
+from textwrap import dedent
 from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
@@ -24,6 +27,33 @@ from custom_components.autopi.const import (
 )
 
 from .conftest import create_mock_aiohttp_response
+
+
+def test_importing_config_flow_preserves_aiohttp_debug_logging():
+    """The first config flow import respects debug logging configured before import."""
+    probe = dedent("""\
+        import logging
+
+        logging.getLogger("custom_components.autopi").setLevel(logging.DEBUG)
+        logger = logging.getLogger("aiohttp")
+        logger.setLevel(logging.DEBUG)
+        logger.propagate = True
+
+        import custom_components.autopi.config_flow
+
+        assert (logger.level, logger.propagate) == (logging.DEBUG, True), (
+            "Config flow import changed the aiohttp logger"
+        )
+        """)
+    result = subprocess.run(  # noqa: S603 - run the current interpreter with a fixed probe
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[1],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 class TestConfigFlowUserStep:
