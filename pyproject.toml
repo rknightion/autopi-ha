@@ -97,7 +97,6 @@ source = ["custom_components.autopi"]
 omit = [
     "*/tests/*",
     "*/test_*.py",
-    "*/__init__.py",
 ]
 
 [tool.coverage.report]

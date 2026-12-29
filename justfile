@@ -46,12 +46,14 @@ typecheck:
 # run the test suite, optionally filtered with `filter=...`
 [group('check')]
 [no-exit-message]
+[positional-arguments]
 test filter="":
     #!/usr/bin/env bash
     set -euo pipefail
     uv run --locked ast-grep test
-    if [ -n "{{ filter }}" ]; then
-        uv run --locked pytest -k "{{ filter }}" -vv
+    filter="${1#filter=}"
+    if [ -n "$filter" ]; then
+        uv run --locked pytest --no-cov -k "$filter" -vv
     else
         uv run --locked pytest -vv
     fi
