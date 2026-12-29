@@ -345,17 +345,18 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     _LOGGER.exception("Unexpected error during API connection test")
                     errors["base"] = "unknown"
 
-        # Show the form
-        return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
-                    vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
-                }
-            ),
-            errors=errors,
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
+                vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
+            }
         )
+        if user_input is not None and CONF_BASE_URL in user_input:
+            schema = self.add_suggested_values_to_schema(
+                schema, {CONF_BASE_URL: user_input[CONF_BASE_URL]}
+            )
+
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def async_step_select_vehicles(
         self, user_input: dict[str, Any] | None = None
