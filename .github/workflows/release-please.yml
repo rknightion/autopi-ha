@@ -71,6 +71,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag_name }}
           persist-credentials: false
 
       - name: Create integration zip
@@ -108,7 +109,7 @@ jobs:
           TAG_NAME="${NEEDS_RELEASE_PLEASE_OUTPUTS_TAG_NAME}"
           ZIP_FILE="autopi.zip"
           CHECKSUM_FILE="autopi.zip.sha256"
-          BUNDLE_FILE="autopi.zip.intoto.jsonl"
+          BUNDLE_FILE="autopi.zip.intoto.jsonl" # codespell:ignore intoto
 
           cp "${BUNDLE_PATH}" "${BUNDLE_FILE}"
 
