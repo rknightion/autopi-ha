@@ -17,6 +17,7 @@ from homeassistant.const import (
 
 from .coordinator import AutoPiDataUpdateCoordinator
 from .data_field_sensors import AutoPiDataFieldSensor
+from .types import estimate_location_accuracy
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -91,26 +92,8 @@ class GPSSatellitesSensor(AutoPiDataFieldSensor):
         attrs = super().extra_state_attributes
 
         # Add location accuracy based on satellite count
-        if self.native_value is not None:
-            num_satellites = int(self.native_value)
-            if num_satellites < 4:
-                accuracy = 100.0
-            elif num_satellites == 4:
-                accuracy = 30.0
-            elif num_satellites == 5:
-                accuracy = 20.0
-            elif num_satellites == 6:
-                accuracy = 15.0
-            elif num_satellites == 7:
-                accuracy = 11.0
-            elif num_satellites in (8, 9):
-                accuracy = 7.5
-            elif num_satellites in (10, 11):
-                accuracy = 5.0
-            else:  # 12+
-                accuracy = 3.0
-
-            attrs["location_accuracy"] = accuracy
+        if (satellite_count := self.native_value) is not None:
+            attrs["location_accuracy"] = estimate_location_accuracy(int(satellite_count))
 
         return attrs
 

@@ -21,6 +21,25 @@ def parse_api_datetime(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))  # noqa: FURB162 - Preserve rejection of Z as a date-time separator.
 
 
+def estimate_location_accuracy(num_satellites: int) -> float:
+    """Estimate GPS accuracy in metres from the number of satellites."""
+    if num_satellites < 4:
+        return 100.0
+    if num_satellites == 4:
+        return 30.0
+    if num_satellites == 5:
+        return 20.0
+    if num_satellites == 6:
+        return 15.0
+    if num_satellites == 7:
+        return 11.0
+    if num_satellites in (8, 9):
+        return 7.5
+    if num_satellites in (10, 11):
+        return 5.0
+    return 3.0
+
+
 class VehicleData(TypedDict):
     """TypedDict for vehicle data from API."""
 
@@ -81,23 +100,8 @@ class VehiclePosition:
 
     @property
     def location_accuracy(self) -> float:
-        """Calculate location accuracy based on number of satellites."""
-        if self.num_satellites < 4:
-            return 100.0
-        elif self.num_satellites == 4:
-            return 30.0
-        elif self.num_satellites == 5:
-            return 20.0
-        elif self.num_satellites == 6:
-            return 15.0
-        elif self.num_satellites == 7:
-            return 11.0
-        elif self.num_satellites in (8, 9):
-            return 7.5
-        elif self.num_satellites in (10, 11):
-            return 5.0
-        else:  # 12+
-            return 3.0
+        """Estimate location accuracy based on the number of satellites."""
+        return estimate_location_accuracy(self.num_satellites)
 
     @classmethod
     def from_api_data(cls, data: PositionData) -> VehiclePosition:
