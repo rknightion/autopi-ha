@@ -751,7 +751,8 @@ class AutoPiOptionsFlow(OptionsFlow):
                 )
             )
             new_data = {**self.config_entry.data}
-            if self._pending_api_key is not None:
+            has_pending_api_key = self._pending_api_key is not None
+            if has_pending_api_key:
                 new_data[CONF_API_KEY] = self._pending_api_key
 
             if existing_selected is None and all_api_ids and set(selected) == set(all_api_ids):
@@ -797,13 +798,13 @@ class AutoPiOptionsFlow(OptionsFlow):
                 and (set(selected) - _initialized_vehicle_ids(self.hass, self.config_entry))
             )
             data_changed = new_data != dict(self.config_entry.data)
-            if data_changed or has_uninitialized_selected:
+            if data_changed or has_uninitialized_selected or has_pending_api_key:
                 await _async_apply_entry_update(
                     self.hass,
                     self.config_entry,
                     data=new_data,
                     options=new_options,
-                    reload_entry=is_loaded,
+                    reload_entry=is_loaded or has_pending_api_key,
                 )
 
             return self.async_create_entry(title="", data=new_options)
