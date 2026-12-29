@@ -1006,6 +1006,23 @@ class TestFlowTranslations:
                 "Missing setup vehicle field hint"
             )
 
+    async def test_setup_base_url_hint_uses_description_placeholder(self, hass: HomeAssistant):
+        """Both setup hints can render the default endpoint without a literal URL."""
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "user"
+        placeholders = result["description_placeholders"]
+        integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
+        for filename in ("strings.json", "translations/en.json"):
+            payload = json.loads((integration_dir / filename).read_text())
+            hint = payload["config"]["step"]["user"]["data_description"][CONF_BASE_URL]
+            assert "://" not in hint, "Supply the setup URL via a description placeholder"
+            assert "HTTPS" in hint
+            assert placeholders is not None
+            assert "https://api.autopi.io" in hint.format_map(placeholders)
+
     def test_step_and_entity_translation_parity(self):
         """strings.json and translations/en.json stay in parity for steps and event entities."""
         integration_dir = Path(__file__).resolve().parents[1] / "custom_components" / "autopi"
