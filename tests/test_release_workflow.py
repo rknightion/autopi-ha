@@ -35,6 +35,16 @@ def test_release_workflow_provenance_permissions_and_pins() -> None:
             if uses is not None:
                 assert _SHA_PIN_RE.match(uses), f"Action {uses!r} must be pinned to a 40-char SHA"
 
+    checkout_step = next(
+        step
+        for step in upload_job["steps"]
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    assert checkout_step["with"].get("ref") == (
+        "refs/tags/${{ needs.release-please.outputs.tag_name }}"
+    ), "Release assets must be built from the release tag"
+    assert checkout_step["with"]["persist-credentials"] is False
+
     attest_step = next(
         step
         for step in upload_job["steps"]
@@ -120,9 +130,10 @@ printf '%s\\n' "$*" > uploaded_args.txt
         timeout=10,
     )
 
-    bundle_dest = tmp_path / "autopi.zip.intoto.jsonl"
+    bundle_dest = tmp_path / "autopi.zip.intoto.jsonl"  # codespell:ignore intoto
     assert bundle_dest.read_text() == bundle_src.read_text()
     assert uploaded_log.read_text().strip() == (
+        # codespell:ignore-next-line intoto
         "release upload v0.11.2 autopi.zip autopi.zip.sha256 autopi.zip.intoto.jsonl --clobber"
     )
 
