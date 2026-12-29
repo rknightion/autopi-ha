@@ -61,16 +61,6 @@ _API_KEY_SELECTOR = selector.TextSelector(
     selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
 )
 
-# Configure third-party logging for config flow
-loggers_to_configure = [
-    "aiohttp",
-]
-
-for logger_name in loggers_to_configure:
-    logger = logging.getLogger(logger_name)
-    logger.setLevel(logging.ERROR)
-    logger.propagate = False
-
 
 async def _validate_api_connection(
     hass: HomeAssistant,
