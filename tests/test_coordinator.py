@@ -180,6 +180,48 @@ class TestAutoPiDataUpdateCoordinator:
             assert data["123"] == mock_vehicle
             mock_client.get_vehicles.assert_called_once()
 
+    async def test_december_charging_session_is_visible_in_january(
+        self, hass, mock_client, mock_vehicle
+    ):
+        """A fresh January update still shows the latest charge from December."""
+        from custom_components.autopi.binary_sensor import ChargingInProgressBinarySensor
+        from custom_components.autopi.sensor import AutoPiLastChargeDurationSensor
+        from custom_components.autopi.types import ChargingSession
+
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = [mock_vehicle]
+        december_start = datetime(2026, 12, 30, 20, tzinfo=UTC)
+        december_session = ChargingSession(
+            start=december_start,
+            end=december_start + timedelta(hours=1),
+            duration_seconds=3600,
+            state="completed",
+            start_tag=None,
+            end_tag=None,
+        )
+
+        async def get_sessions(_vehicle_id, _start_tags, _end_tags, from_utc, to_utc):
+            if datetime.fromisoformat(from_utc) <= december_start <= datetime.fromisoformat(to_utc):
+                return [december_session]
+            return []
+
+        mock_client.get_charging_sessions.side_effect = get_sessions
+        with (
+            patch_autopi_dependencies(mock_client),
+            patch("custom_components.autopi.coordinator.datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = datetime(2027, 1, 2, 12, tzinfo=UTC)
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+
+        assert coordinator.last_update_success is True
+        vehicle_id = str(mock_vehicle.id)
+        duration = AutoPiLastChargeDurationSensor(coordinator, vehicle_id)
+        charging = ChargingInProgressBinarySensor(coordinator, vehicle_id)
+        assert duration.native_value == 3600, "December charge duration should remain visible"
+        assert charging.is_on is False
+
     @pytest.mark.asyncio
     async def test_fetch_data_filters_vehicles(self, mock_hass, mock_config_entry, mock_client):
         """Test that only selected vehicles are included."""
