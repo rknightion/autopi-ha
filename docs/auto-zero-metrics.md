@@ -42,7 +42,7 @@ The following sensors are affected by this feature when enabled:
   - Engine Load
   - Engine RPM
   - Engine Run Time
-  - Fuel Rate
+  - Fuel Rate (OBD)
   - Throttle Position
   - Vehicle Speed
 

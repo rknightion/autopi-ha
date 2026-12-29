@@ -36,7 +36,8 @@ Follow the [Marketplace installation](installation.md#marketplace-installation) 
    and search for **AutoPi**.
 2. Enter your **API Key**. Keep the default **API Base URL**, `https://api.autopi.io`, unless you
    have a different endpoint. The URL cannot be changed later from the options.
-3. Select the vehicles to monitor and submit.
+3. Select the vehicles to monitor and submit. To include vehicles added later, see
+   [vehicle selection](configuration.md#setup-fields).
 
 ## Step 4: Set the options
 

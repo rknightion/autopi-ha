@@ -20,7 +20,8 @@ Check the [minimum Home Assistant version](installation.md#system-requirements) 
    and restart Home Assistant if prompted.
 3. If setup did not open, go to
    **Settings > Devices & services > Add integration** and search for **AutoPi**.
-4. Enter your token and select your vehicles. All of them are selected to start with.
+4. Enter your token and select your vehicles. All of them are selected to start with. See
+   [vehicle selection](configuration.md#setup-fields) to include vehicles added later.
 
 ## What you get
 

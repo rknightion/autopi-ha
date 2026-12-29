@@ -100,6 +100,12 @@ Usually one of:
 
 ## Entities missing or unavailable
 
+### "This vehicle discovery has expired"
+
+The discovery no longer identifies an existing AutoPi configuration entry. If you removed the
+integration, add it again using [Getting started](getting-started.md#step-3-add-the-integration).
+Otherwise, reload the integration so it can find the vehicle again.
+
 ### A vehicle never appeared during setup
 
 Vehicle selection only lists vehicles the AutoPi API returned for that account. If a vehicle is
