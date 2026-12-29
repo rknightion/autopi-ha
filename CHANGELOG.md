@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.2](https://github.com/rknightion/autopi-ha/compare/v0.12.1...v0.12.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep the latest charging session visible across New Year ([#838](https://github.com/rknightion/autopi-ha/issues/838)) ([49b041a](https://github.com/rknightion/autopi-ha/commit/49b041a5ffa62592a2b90caee10254821726584f))
+
+
+### Documentation
+
+* install AutoPi from the Home Assistant Marketplace ([#815](https://github.com/rknightion/autopi-ha/issues/815)) ([f1a3f8d](https://github.com/rknightion/autopi-ha/commit/f1a3f8d210d977392e6365868907e207fa7b5212))
+* update HACS installation steps ([#813](https://github.com/rknightion/autopi-ha/issues/813)) ([4b0c8d8](https://github.com/rknightion/autopi-ha/commit/4b0c8d8dbd9a576c86526b37946907d4319ea089))
+
+
+### Miscellaneous Chores
+
+* **deps:** lock file maintenance ([#816](https://github.com/rknightion/autopi-ha/issues/816)) ([1bb4641](https://github.com/rknightion/autopi-ha/commit/1bb46414d770403cba4cb5ac08d98257e4a93e29))
+* **deps:** update homeassistant to v2026.12.4 ([#823](https://github.com/rknightion/autopi-ha/issues/823)) ([077c27f](https://github.com/rknightion/autopi-ha/commit/077c27f34b5667e56dc2a1276c057629ed965d4a))
+* **deps:** update rknightion/.github action to v1.69.10 ([#819](https://github.com/rknightion/autopi-ha/issues/819)) ([468f001](https://github.com/rknightion/autopi-ha/commit/468f0014936c15035f390f1dcdf8e64cc575da51))
+* **deps:** update rknightion/.github action to v1.69.11 ([#820](https://github.com/rknightion/autopi-ha/issues/820)) ([21cd717](https://github.com/rknightion/autopi-ha/commit/21cd717e55a25574458af2d5139e704a0a05eda7))
+* **deps:** update rknightion/.github action to v1.69.12 ([#822](https://github.com/rknightion/autopi-ha/issues/822)) ([ab9e592](https://github.com/rknightion/autopi-ha/commit/ab9e59255f3085e30026eabb6bf73290e9d8876c))
+* **deps:** update rknightion/.github action to v1.69.13 ([#824](https://github.com/rknightion/autopi-ha/issues/824)) ([fea1adf](https://github.com/rknightion/autopi-ha/commit/fea1adff8627c0f02274223feb9b3b025b8720b2))
+* **deps:** update rknightion/.github action to v1.69.5 ([#810](https://github.com/rknightion/autopi-ha/issues/810)) ([58a1d4f](https://github.com/rknightion/autopi-ha/commit/58a1d4fab0a0c7099e5a1baf2c64a32e1468f17e))
+* **deps:** update rknightion/.github action to v1.69.7 ([#811](https://github.com/rknightion/autopi-ha/issues/811)) ([ee7e86b](https://github.com/rknightion/autopi-ha/commit/ee7e86bc0238dd3801945411df20eef94ebb2ce2))
+* **deps:** update rknightion/.github action to v1.69.8 ([#812](https://github.com/rknightion/autopi-ha/issues/812)) ([71142ee](https://github.com/rknightion/autopi-ha/commit/71142ee27ec71fc53e5694f3da5823ab44258d98))
+* **vended:** sync from rknightion/.github main ([#821](https://github.com/rknightion/autopi-ha/issues/821)) ([25841bd](https://github.com/rknightion/autopi-ha/commit/25841bd9ec5554f72f41235e852fca64f7d3ddf4))
+* **vended:** sync from rknightion/.github main ([#836](https://github.com/rknightion/autopi-ha/issues/836)) ([3abcd9e](https://github.com/rknightion/autopi-ha/commit/3abcd9eb87d3ab6b8226e9f4e02c7901ca7e0de7))
+
 ## [0.12.1](https://github.com/rknightion/autopi-ha/compare/v0.12.0...v0.12.1) (2026-12-27)
 
 
