@@ -153,7 +153,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._last_simplified_event_ids: dict[str, str] = {}
 
         # RFID events
-        self._rfid_events: list[RfidEvent] = []
         self._last_rfid_event_ts: datetime | None = None
 
         # Movement and last communication (populated by position coordinator)
@@ -395,7 +394,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         _format_utc(rfid_start),
                         _format_utc(now_utc),
                     )
-                    self._rfid_events = rfid_events
                     if rfid_events:
                         newest_ts = rfid_events[0].timestamp
                         if self._last_rfid_event_ts:
@@ -407,7 +405,6 @@ class AutoPiDataUpdateCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     self._failed_api_calls += 1
                     if err.status_code == 404:
                         self._record_unsupported_endpoint(ENDPOINT_KEY_RFID_EVENTS)
-                        self._rfid_events = []
                         self._last_rfid_event_ts = None
                     else:
                         _LOGGER.warning("Failed to fetch RFID events: %s", err)

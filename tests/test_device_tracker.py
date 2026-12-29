@@ -109,15 +109,25 @@ class TestAutoDeviceTracker:
         assert tracker.longitude == -2.123456
 
     def test_location_accuracy_from_satellites(self, mock_coordinator, mock_vehicle):
-        """Test calculating location accuracy from satellite count."""
-        # Add satellite count data field
+        """Eight satellites give 8 m accuracy from both tracker sources."""
         nsat_field = create_data_field("track.pos", "nsat", 8)
         mock_vehicle.data_fields = {"track.pos.nsat": nsat_field}
         mock_coordinator.data = {"123": mock_vehicle}
-
         tracker = AutoPiDeviceTracker(mock_coordinator, "123")
 
-        # 8 satellites should give 8m accuracy
+        assert tracker.location_accuracy == 8
+
+        mock_vehicle.data_fields = {}
+        mock_vehicle.position = VehiclePosition(
+            timestamp=datetime.now(),
+            latitude=0.0,
+            longitude=0.0,
+            altitude=0.0,
+            speed=0.0,
+            course=0.0,
+            num_satellites=8,
+        )
+
         assert tracker.location_accuracy == 8
 
     def test_location_accuracy_ranges(self, mock_coordinator, mock_vehicle):

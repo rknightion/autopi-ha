@@ -18,7 +18,6 @@ from .const import (
     EVENTS_ENDPOINT,
     EVENTS_HISTOGRAM_ENDPOINT,
     FLEET_ALERTS_ENDPOINT,
-    FLEET_ALERTS_SUMMARY_ENDPOINT,
     FLEET_VEHICLE_SUMMARY_ENDPOINT,
     GEOFENCE_SUMMARY_ENDPOINT_TEMPLATE,
     MOST_RECENT_POSITIONS_ENDPOINT,
@@ -50,7 +49,6 @@ from .types import (
     DtcEntry,
     EventsResponse,
     FleetAlert,
-    FleetAlertSummary,
     FleetVehicleSummary,
     RecentStatEvent,
     RfidEvent,
@@ -465,17 +463,6 @@ class AutoPiClient:
         except Exception:
             _LOGGER.exception("Failed to fetch charging sessions")
             raise
-
-    async def get_fleet_alerts_summary(self) -> FleetAlertSummary:
-        """Get fleet alerts summary."""
-        _LOGGER.debug("Fetching fleet alerts summary")
-
-        response = await self._request("GET", FLEET_ALERTS_SUMMARY_ENDPOINT)
-        if not isinstance(response, dict):
-            _LOGGER.error("Unexpected fleet alerts summary response: %s", type(response))
-            return FleetAlertSummary(open=0, critical=0, high=0, medium=0, low=0)
-
-        return FleetAlertSummary.from_api_data(response)
 
     async def get_vehicle_alerts(self, vehicle_id: int, page_size: int = 5) -> dict[str, Any]:
         """Get alerts for a specific vehicle."""
