@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.3](https://github.com/rknightion/autopi-ha/compare/v0.12.2...v0.12.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* build the integration archive from the release tag ([#840](https://github.com/rknightion/autopi-ha/issues/840)) ([51512bf](https://github.com/rknightion/autopi-ha/commit/51512bf43a19fc8506b7d007fa3236e6d05dfe6f))
+* keep vehicle discovery linked to its original configuration ([#839](https://github.com/rknightion/autopi-ha/issues/839)) ([0c59640](https://github.com/rknightion/autopi-ha/commit/0c596406b2a2b1233471c60715682e196d998667))
+* round tracker accuracy consistently and remove unused fleet helpers ([#845](https://github.com/rknightion/autopi-ha/issues/845)) ([7541300](https://github.com/rknightion/autopi-ha/commit/754130018e75cea9d2aa886332066e6ede95781b))
+* zero stale ECU fuel rate with the other OBD readings ([#842](https://github.com/rknightion/autopi-ha/issues/842)) ([b8c5904](https://github.com/rknightion/autopi-ha/commit/b8c590483c9073e6f44bc052981143272179b331))
+
+
+### Miscellaneous Chores
+
+* **deps:** update peter-evans/repository-dispatch action to v4.0.2 ([#846](https://github.com/rknightion/autopi-ha/issues/846)) ([2523b60](https://github.com/rknightion/autopi-ha/commit/2523b60c121544a9a399aef019575cbaa66a656b))
+
 ## [0.12.2](https://github.com/rknightion/autopi-ha/compare/v0.12.1...v0.12.2) (2026-12-29)
 
 
