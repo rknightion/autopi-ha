@@ -468,54 +468,35 @@ class AutoPiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         Returns:
             ConfigFlowResult
         """
+        entry_id = self._discovered_vehicle.get("entry_id")
+        if (
+            entry_id is None
+            or (entry := self.hass.config_entries.async_get_entry(entry_id)) is None
+        ):
+            return self.async_abort(reason="entry_not_found")
+
         if user_input is not None:
-            # User confirmed - add this vehicle to existing config entry
             vehicle_id = self._discovered_vehicle["vehicle_id"]
+            selected_vehicles = entry.data.get(CONF_SELECTED_VEHICLES)
 
-            # Find existing config entry with same API key
-            existing_entry = None
-            for entry in self._async_current_entries():
-                if entry.data.get(CONF_API_KEY) == self._discovered_vehicle["api_key"]:
-                    existing_entry = entry
-                    break
-
-            if existing_entry:
-                selected_vehicles = existing_entry.data.get(CONF_SELECTED_VEHICLES)
-
-                # With no selection the entry covers every vehicle. Adding an id would
-                # narrow it to that one, so only reload it to create the entities.
-                if selected_vehicles is None:
-                    await self.hass.config_entries.async_reload(existing_entry.entry_id)
-                elif vehicle_id not in selected_vehicles:
-                    selected_vehicles = [*selected_vehicles, vehicle_id]
-
-                    await _async_apply_entry_update(
-                        self.hass,
-                        existing_entry,
-                        data={
-                            **existing_entry.data,
-                            CONF_SELECTED_VEHICLES: selected_vehicles,
-                        },
-                        reload_entry=True,
-                    )
-
-                    _LOGGER.debug("Added vehicle %s to existing AutoPi config entry", vehicle_id)
-
-                return self.async_abort(reason="vehicle_added")
-            else:
-                # No existing entry - create new one with just this vehicle
-                base_url = validate_base_url(
-                    self._discovered_vehicle.get("base_url", DEFAULT_BASE_URL)
-                )
-                return self.async_create_entry(
-                    title=DEFAULT_NAME,
+            # With no selection the entry covers every vehicle. Adding an id would
+            # narrow it to that one, so only reload it to create the entities.
+            if selected_vehicles is None:
+                await self.hass.config_entries.async_reload(entry_id)
+            elif vehicle_id not in selected_vehicles:
+                await _async_apply_entry_update(
+                    self.hass,
+                    entry,
                     data={
-                        CONF_API_KEY: self._discovered_vehicle["api_key"],
-                        CONF_BASE_URL: base_url,
-                        CONF_SELECTED_VEHICLES: [vehicle_id],
-                        CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL_MINUTES,
+                        **entry.data,
+                        CONF_SELECTED_VEHICLES: [*selected_vehicles, vehicle_id],
                     },
+                    reload_entry=True,
                 )
+
+                _LOGGER.debug("Added vehicle %s to existing AutoPi config entry", vehicle_id)
+
+            return self.async_abort(reason="vehicle_added")
 
         # Show confirmation form
         vehicle_name = self._discovered_vehicle["vehicle_name"]

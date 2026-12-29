@@ -51,7 +51,8 @@
       "no_vehicles": "No vehicles found in your AutoPi account. Confirm a vehicle is registered in my.autopi.io and that your API token has vehicle read access.",
       "reauth_successful": "API key updated successfully",
       "api_key_updated": "API key updated successfully",
-      "vehicle_added": "Vehicle added successfully"
+      "vehicle_added": "Vehicle added successfully",
+      "entry_not_found": "This vehicle discovery has expired. Its AutoPi config entry could not be found."
     }
   },
   "options": {

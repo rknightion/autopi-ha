@@ -607,17 +607,17 @@ class TestConfigFlowDiscovery:
 
     async def test_discovery_flow_shows_confirmation(self, hass: HomeAssistant):
         """Test that discovery flow shows confirmation form."""
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
         flow = AutoPiConfigFlow()
         flow.hass = hass
-        # Initialize context dict properly (not immutable)
         flow.context = {}
 
         discovery_info = {
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
             "license_plate": "NEW123",
-            "api_key": "test_api_key",
-            "base_url": "https://api.autopi.io",
+            "entry_id": entry.entry_id,
         }
 
         result = await flow.async_step_discovery(discovery_info)
@@ -655,8 +655,7 @@ class TestConfigFlowDiscovery:
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
             "license_plate": "NEW123",
-            "api_key": mock_config_entry_data[CONF_API_KEY],
-            "base_url": "https://api.autopi.io",
+            "entry_id": entry.entry_id,
         }
 
         # Start discovery
@@ -672,17 +671,17 @@ class TestConfigFlowDiscovery:
 
     async def test_discovery_decline_shows_form(self, hass: HomeAssistant):
         """Test that declining discovery shows form again (for user to choose)."""
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
         flow = AutoPiConfigFlow()
         flow.hass = hass
-        # Initialize context dict properly (not immutable)
         flow.context = {}
 
         discovery_info = {
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
             "license_plate": "NEW123",
-            "api_key": "test_api_key",
-            "base_url": "https://api.autopi.io",
+            "entry_id": entry.entry_id,
         }
 
         # Start discovery
@@ -716,8 +715,7 @@ async def test_discovery_confirm_keeps_an_all_vehicles_entry(hass: HomeAssistant
         {
             "vehicle_id": "789",
             "vehicle_name": "New Vehicle",
-            "api_key": "test_api_key",
-            "base_url": DEFAULT_BASE_URL,
+            "entry_id": entry.entry_id,
         }
     )
 
@@ -765,8 +763,7 @@ async def test_discovery_confirm_reloads_loaded_entry_once(
             data={
                 "vehicle_id": "456",
                 "vehicle_name": "Second Vehicle",
-                "api_key": "test_api_key",
-                "base_url": DEFAULT_BASE_URL,
+                "entry_id": entry.entry_id,
             },
         )
         assert result["type"] == data_entry_flow.FlowResultType.FORM
