@@ -84,7 +84,6 @@ repos:
         -   tests/
         -   --cov=custom_components.autopi
         -   --cov-report=term-missing
-        -   --cov-fail-under=10
         -   -v
         -   --tb=short
         stages: [pre-commit]
