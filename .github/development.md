@@ -180,7 +180,9 @@ for the other checks.
 
 ### Testing Standards
 
-- **Coverage**: Aim for >90% test coverage
+- **Coverage**: Full test runs measure integration setup and unload and enforce the minimum in
+  [`pyproject.toml`](../pyproject.toml). Filtered runs do not measure coverage. Aim for more than
+  90% overall coverage.
 - **Unit tests**: Test individual components
 - **Integration tests**: Test component interaction
 - **Mock external services**: Don't depend on live APIs
