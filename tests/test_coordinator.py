@@ -14,6 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant.common import (
     MockConfigEntry,
+    async_capture_events,
     async_fire_time_changed,
 )
 
@@ -34,7 +35,13 @@ from custom_components.autopi.exceptions import (
     AutoPiConnectionError,
     AutoPiTimeoutError,
 )
-from custom_components.autopi.types import AutoPiTrip, AutoPiVehicle, DataFieldValue, DtcEntry
+from custom_components.autopi.types import (
+    AutoPiTrip,
+    AutoPiVehicle,
+    DataFieldValue,
+    DtcEntry,
+    RfidEvent,
+)
 
 
 @contextmanager
@@ -101,7 +108,6 @@ def mock_client():
     client.get_vehicles = AsyncMock()
     client.get_data_fields = AsyncMock()
     client.get_fleet_alerts = AsyncMock(return_value=(0, []))
-    client.get_fleet_alerts_summary = AsyncMock(return_value=None)
     client.get_vehicle_alerts = AsyncMock(return_value={"count": 0, "results": []})
     client.get_charging_sessions = AsyncMock(return_value=[])
     client.get_diagnostics = AsyncMock(return_value={"count": 0, "results": []})
@@ -179,6 +185,32 @@ class TestAutoPiDataUpdateCoordinator:
             assert "123" in data
             assert data["123"] == mock_vehicle
             mock_client.get_vehicles.assert_called_once()
+
+    async def test_base_update_fires_new_rfid_events(self, hass, mock_client):
+        """The initial RFID page sets the cursor; the next page fires only new events."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        entry.add_to_hass(hass)
+        mock_client.get_vehicles.return_value = []
+        historical = RfidEvent(datetime(2026, 1, 1, tzinfo=UTC), "old", None, None, None)
+        current = replace(
+            historical, timestamp=historical.timestamp + timedelta(seconds=1), status="new"
+        )
+        mock_client.get_rfid_events.side_effect = [[historical], [current, historical]]
+        events = async_capture_events(hass, f"{DOMAIN}_rfid_event")
+
+        with patch_autopi_dependencies(mock_client):
+            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+            await coordinator.async_refresh()
+            await hass.async_block_till_done()
+            assert events == []
+
+            await coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+        assert coordinator.last_update_success is True
+        assert [(event.data["timestamp"], event.data["status"]) for event in events] == [
+            (current.timestamp.isoformat(), "new"),
+        ]
 
     async def test_december_charging_session_is_visible_in_january(
         self, hass, mock_client, mock_vehicle
@@ -1309,19 +1341,39 @@ class TestBaseCoordinatorAlertSummaryAndDiagnostics:
     """Regression tests for issue #767 alert summary removal and diagnostics gating."""
 
     async def test_base_update_does_not_request_fleet_alert_summary(
-        self, hass, mock_client, mock_vehicle
+        self, hass, aioclient_mock, load_fixture
     ):
-        """Base coordinator updates never call the unused fleet alert summary endpoint."""
-        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key"})
+        """Base coordinator updates never send a request to the retired endpoint."""
+        base_url = "https://autopi.example"
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "test_key", "base_url": base_url})
         entry.add_to_hass(hass)
-        mock_client.get_vehicles.return_value = [mock_vehicle]
+        aioclient_mock.get(
+            f"{base_url}/vehicle/v2/profile", text=load_fixture("vehicle_profile_response.json")
+        )
+        for path, response in {
+            "/logbook/fleet_summary/alerts/": {},
+            "/logbook/fleet_summary/vehicles/": {},
+            "/logbook/events/": {},
+            "/rfid_events/": [],
+            "/fleet/alerts/": {},
+            "/logbook/charging_sessions/": [],
+            "/obd/dtcs/": {},
+            "/fleet/vehicles/123/geofence_summary/": {},
+            "/fleet/vehicles/456/geofence_summary/": {},
+            "/logbook/simplified_events/": {},
+            "/logbook/events_histogram/": [],
+            "/fleet/alerts/summary/": {},
+        }.items():
+            aioclient_mock.get(f"{base_url}{path}", json=response)
 
-        with patch_autopi_dependencies(mock_client):
-            coordinator = AutoPiDataUpdateCoordinator(hass, entry)
-            await coordinator.async_refresh()
+        coordinator = AutoPiDataUpdateCoordinator(hass, entry)
+        await coordinator.async_refresh()
 
         assert coordinator.last_update_success is True
-        assert mock_client.get_fleet_alerts_summary.await_count == 0
+        assert coordinator.get_vehicle_count() == 2
+        assert all(
+            url.path != "/fleet/alerts/summary/" for _, url, _, _ in aioclient_mock.mock_calls
+        )
 
     @pytest.mark.parametrize(
         ("dtcs", "expected_count"),

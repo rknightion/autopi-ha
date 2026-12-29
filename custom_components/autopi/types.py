@@ -137,11 +137,6 @@ class AutoPiVehicle:
     last_communication: datetime | None = None
 
     @property
-    def unique_id(self) -> str:
-        """Return unique ID for this vehicle."""
-        return f"autopi_vehicle_{self.id}"
-
-    @property
     def log_name(self) -> str:
         """Name for log lines above debug, which must not carry the vehicle id."""
         # A vehicle with no name or plate is named after its id.
@@ -478,11 +473,6 @@ class AutoPiEvent:
     data: dict[str, Any]
     device_id: str
 
-    @property
-    def unique_id(self) -> str:
-        """Get unique identifier for this event."""
-        return f"{self.device_id}_{self.timestamp.isoformat()}_{self.tag}"
-
     @classmethod
     def from_api_data(cls, data: EventDict, device_id: str) -> AutoPiEvent:
         """Create AutoPiEvent from API data."""
@@ -604,28 +594,6 @@ class ChargingSession:
             state=data.get("state"),
             start_tag=data.get("start_tag"),
             end_tag=data.get("end_tag"),
-        )
-
-
-@dataclass
-class FleetAlertSummary:
-    """Fleet alerts summary."""
-
-    open: int
-    critical: int
-    high: int
-    medium: int
-    low: int
-
-    @classmethod
-    def from_api_data(cls, data: dict[str, Any]) -> FleetAlertSummary:
-        """Create FleetAlertSummary from API data."""
-        return cls(
-            open=int(data.get("open", 0)),
-            critical=int(data.get("critical", 0)),
-            high=int(data.get("high", 0)),
-            medium=int(data.get("medium", 0)),
-            low=int(data.get("low", 0)),
         )
 
 
