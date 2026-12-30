@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.5](https://github.com/rknightion/autopi-ha/compare/v0.12.4...v0.12.5) (2026-12-30)
+
+
+### Bug Fixes
+
+* preserve unoffered vehicles when updating options ([#854](https://github.com/rknightion/autopi-ha/issues/854)) ([1a6f74c](https://github.com/rknightion/autopi-ha/commit/1a6f74c8e662897151b82afd630140e5c854b40f))
+
+
+### Miscellaneous Chores
+
+* **deps:** update rknightion/.github action to v1.70.0 ([#851](https://github.com/rknightion/autopi-ha/issues/851)) ([5d97a77](https://github.com/rknightion/autopi-ha/commit/5d97a7767ac27cbb288bfb202c73c261470368dd))
+* **deps:** update rknightion/.github action to v1.70.1 ([#852](https://github.com/rknightion/autopi-ha/issues/852)) ([11d29ff](https://github.com/rknightion/autopi-ha/commit/11d29ff121a5b95b868cc61bf53415b2dfed2b65))
+
 ## [0.12.4](https://github.com/rknightion/autopi-ha/compare/v0.12.3...v0.12.4) (2026-12-29)
 
 
