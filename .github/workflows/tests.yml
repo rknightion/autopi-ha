@@ -68,7 +68,7 @@ jobs:
           persist-credentials: false
 
       - name: Check the docs
-        uses: rknightion/.github/.github/actions/docs-check@1e8d0545db8143b484dcd2bf2b153211f92e4796 # v1.71.0
+        uses: rknightion/.github/.github/actions/docs-check@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
 
       - name: Set up Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -76,7 +76,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Set up uv
-        uses: rknightion/.github/.github/actions/setup-uv@1e8d0545db8143b484dcd2bf2b153211f92e4796 # v1.71.0
+        uses: rknightion/.github/.github/actions/setup-uv@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
 
       - name: Set up just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
@@ -126,7 +126,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: rknightion/.github/.github/workflows/ac-evidence.yml@1e8d0545db8143b484dcd2bf2b153211f92e4796 # v1.71.0
+    uses: rknightion/.github/.github/workflows/ac-evidence.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
 
   # The lines a pull request adds carry no identifier, email address, public address or credential
   # shape. The reusable fails on any event but pull_request, so it runs on pull requests only.
@@ -135,7 +135,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@1e8d0545db8143b484dcd2bf2b153211f92e4796 # v1.71.0
+    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
 
   # Dependency review compares the pull request's base and head, so it does not run on pushes.
   dependency-review:
@@ -143,7 +143,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: rknightion/.github/.github/workflows/dependency-review.yml@1e8d0545db8143b484dcd2bf2b153211f92e4796 # v1.71.0
+    uses: rknightion/.github/.github/workflows/dependency-review.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
 
   # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
   zizmor:
@@ -151,7 +151,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: rknightion/.github/.github/workflows/zizmor.yml@1e8d0545db8143b484dcd2bf2b153211f92e4796 # v1.71.0
+    uses: rknightion/.github/.github/workflows/zizmor.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
     with:
       enforce: true
 
