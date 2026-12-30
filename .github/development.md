@@ -240,9 +240,10 @@ Releases are made by [Release Please](https://github.com/googleapis/release-plea
 
 ### CI
 
-The tests workflow runs the docs check, `just check` on Python 3.14, `hassfest`, HACS validation
-and `zizmor`, plus the acceptance evidence and privacy checks on pull requests. `ci-success` is the
-required result. Separate workflows run CodeQL, Bandit and dependency review.
+The tests workflow runs the docs check, `just check` on Python 3.14, `hassfest`, HACS validation,
+`ac-evidence` and `pr-metadata` (privacy sweep, actionlint, `zizmor` and dependency review) on pull
+requests, and `zizmor` SARIF upload on pushes. `ci-success` is the required result. Separate
+workflows run CodeQL and Bandit.
 
 ## Contributing Guidelines
 
