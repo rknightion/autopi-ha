@@ -109,7 +109,7 @@
       "rate_limited": "AutoPi API rate limit exceeded. Wait a few minutes before trying again.",
       "service_unavailable": "The AutoPi API returned a server error. Wait a few minutes and try again, or check the AutoPi service status.",
       "unknown": "Unexpected error while contacting the AutoPi API. Check the Home Assistant logs for details and try again.",
-      "no_vehicles": "No vehicles found in your AutoPi account. Confirm a vehicle is registered in my.autopi.io and that your API token has vehicle read access."
+      "no_vehicles": "AutoPi returned no vehicles. Your monitored vehicles and settings have not changed. Check that your vehicles are listed in my.autopi.io and that your API token has vehicle read access, then try again."
     },
     "abort": {
       "api_key_updated": "API key updated successfully"
