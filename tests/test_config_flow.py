@@ -970,7 +970,7 @@ class TestFlowTranslations:
         strings = json.loads((integration_dir / "strings.json").read_text())
         en_translations = json.loads((integration_dir / "translations" / "en.json").read_text())
 
-        shared_error_keys = {
+        expected_error_keys = {
             "cannot_connect",
             "invalid_auth",
             "invalid_base_url",
@@ -978,12 +978,12 @@ class TestFlowTranslations:
             "rate_limited",
             "service_unavailable",
             "unknown",
+            "no_vehicles",
         }
-        expected_config_errors = shared_error_keys | {"no_vehicles"}
 
         for payload in (strings, en_translations):
-            assert set(payload["config"]["error"]) == expected_config_errors
-            assert set(payload["options"]["error"]) == shared_error_keys
+            assert set(payload["config"]["error"]) == expected_error_keys
+            assert set(payload["options"]["error"]) == expected_error_keys
 
             for msg in payload["config"]["error"].values():
                 assert ". " in msg

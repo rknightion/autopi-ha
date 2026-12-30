@@ -574,6 +574,7 @@ class AutoPiOptionsFlow(OptionsFlow):
         self._wants_api_key = False
         self._wants_vehicles = False
         self._vehicles: list[AutoPiVehicle] = []
+        self._offered_vehicle_ids: set[str] = set()
 
     def _extract_options(self, user_input: dict[str, Any]) -> dict[str, Any]:
         """Build updated options mapping from init step submission."""
@@ -618,7 +619,9 @@ class AutoPiOptionsFlow(OptionsFlow):
                     _LOGGER.exception("Unexpected error during vehicle list fetch")
                     errors["base"] = "unknown"
                 else:
-                    return await self.async_step_select_vehicles()
+                    if self._vehicles:
+                        return await self.async_step_select_vehicles()
+                    errors["base"] = "no_vehicles"
             else:
                 _LOGGER.debug("Updating options with: %s", user_input)
                 return self.async_create_entry(title="", data=self._pending_options)
@@ -693,27 +696,29 @@ class AutoPiOptionsFlow(OptionsFlow):
                 _LOGGER.exception("Unexpected error during API key validation")
                 errors["base"] = "unknown"
             else:
-                if self._wants_vehicles:
+                if self._wants_vehicles and not vehicles:
+                    errors["base"] = "no_vehicles"
+                elif self._wants_vehicles:
                     self._pending_api_key = api_key
                     self._vehicles = vehicles
                     return await self.async_step_select_vehicles()
-
-                new_data = {
-                    **self.config_entry.data,
-                    CONF_API_KEY: api_key,
-                }
-                new_options = {
-                    **self.config_entry.options,
-                    **self._pending_options,
-                }
-                await _async_apply_entry_update(
-                    self.hass,
-                    self.config_entry,
-                    data=new_data,
-                    options=new_options,
-                    reload_entry=True,
-                )
-                return self.async_abort(reason="api_key_updated")
+                else:
+                    new_data = {
+                        **self.config_entry.data,
+                        CONF_API_KEY: api_key,
+                    }
+                    new_options = {
+                        **self.config_entry.options,
+                        **self._pending_options,
+                    }
+                    await _async_apply_entry_update(
+                        self.hass,
+                        self.config_entry,
+                        data=new_data,
+                        options=new_options,
+                        reload_entry=True,
+                    )
+                    return self.async_abort(reason="api_key_updated")
 
         return self.async_show_form(
             step_id="api_key",
@@ -730,12 +735,6 @@ class AutoPiOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Handle in-place vehicle selection updates in options flow."""
         existing_selected = self.config_entry.data.get(CONF_SELECTED_VEHICLES)
-        all_api_ids = [str(vehicle.id) for vehicle in self._vehicles]
-        default_selected = (
-            list(all_api_ids)
-            if existing_selected is None
-            else [str(vehicle_id) for vehicle_id in existing_selected]
-        )
 
         if user_input is not None:
             selected = list(
@@ -748,21 +747,21 @@ class AutoPiOptionsFlow(OptionsFlow):
             if has_pending_api_key:
                 new_data[CONF_API_KEY] = self._pending_api_key
 
-            if existing_selected is None and all_api_ids and set(selected) == set(all_api_ids):
-                new_data.pop(CONF_SELECTED_VEHICLES, None)
-            else:
-                new_data[CONF_SELECTED_VEHICLES] = selected
-
             previous_ids = (
-                set(all_api_ids) | _registered_vehicle_ids(self.hass, self.config_entry.entry_id)
+                self._offered_vehicle_ids
+                | _registered_vehicle_ids(self.hass, self.config_entry.entry_id)
                 if existing_selected is None
                 else {str(vehicle_id) for vehicle_id in existing_selected}
             )
-            next_ids = (
-                previous_ids
-                if CONF_SELECTED_VEHICLES not in new_data
-                else set(new_data[CONF_SELECTED_VEHICLES])
-            )
+            # A stale form cannot deselect vehicles it never offered.
+            unoffered_ids = previous_ids - self._offered_vehicle_ids
+            selected_ids = set(selected)
+            next_ids = selected_ids | unoffered_ids
+            if existing_selected is None and selected_ids == self._offered_vehicle_ids:
+                new_data.pop(CONF_SELECTED_VEHICLES, None)
+            else:
+                new_data[CONF_SELECTED_VEHICLES] = [*selected, *sorted(unoffered_ids)]
+
             removed_ids = previous_ids - next_ids
 
             if removed_ids:
@@ -788,7 +787,7 @@ class AutoPiOptionsFlow(OptionsFlow):
             is_loaded = self.config_entry.state is ConfigEntryState.LOADED
             has_uninitialized_selected = bool(
                 is_loaded
-                and (set(selected) - _initialized_vehicle_ids(self.hass, self.config_entry))
+                and (selected_ids - _initialized_vehicle_ids(self.hass, self.config_entry))
             )
             data_changed = new_data != dict(self.config_entry.data)
             if data_changed or has_uninitialized_selected or has_pending_api_key:
@@ -802,10 +801,18 @@ class AutoPiOptionsFlow(OptionsFlow):
 
             return self.async_create_entry(title="", data=new_options)
 
+        if existing_selected is None:
+            registered_ids = _registered_vehicle_ids(self.hass, self.config_entry.entry_id)
+            default_selected = list(dict.fromkeys(str(vehicle.id) for vehicle in self._vehicles))
+            default_selected.extend(sorted(registered_ids.difference(default_selected)))
+        else:
+            default_selected = [str(vehicle_id) for vehicle_id in existing_selected]
+
         vehicle_options = _build_vehicle_options(
             self._vehicles,
             extra_selected_ids=default_selected,
         )
+        self._offered_vehicle_ids = set(vehicle_options)
         return self.async_show_form(
             step_id="select_vehicles",
             data_schema=_build_vehicle_selection_schema(vehicle_options, default_selected),
