@@ -128,25 +128,28 @@ jobs:
       pull-requests: read
     uses: rknightion/.github/.github/workflows/ac-evidence.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
 
-  # The lines a pull request adds carry no identifier, email address, public address or credential
-  # shape. The reusable fails on any event but pull_request, so it runs on pull requests only.
-  # Check run: `privacy-sweep / Privacy sweep`.
-  privacy-sweep:
+  # Privacy sweep, workflow lint, enforcing Zizmor with annotations and dependency review
+  # run together on one runner for pull requests.
+  pr-metadata:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
+      issues: read
+      pull-requests: read
+    uses: rknightion/.github/.github/workflows/pr-metadata.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
+    with:
+      runs-on: ubuntu-latest
+      skip-docs-only-lint: true
+      skip-actionlint-without-workflow-changes: true
+      check-privacy: true
+      check-actionlint: true
+      check-zizmor: true
+      check-dependency-review: true
 
-  # Dependency review compares the pull request's base and head, so it does not run on pushes.
-  dependency-review:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: rknightion/.github/.github/workflows/dependency-review.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
-
-  # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
+  # Pull requests run enforcing Zizmor with annotations inside pr-metadata; keep push runs here
+  # so Code Scanning continues receiving Zizmor SARIF uploads.
   zizmor:
+    if: github.event_name == 'push'
     permissions:
       contents: read
       security-events: write
@@ -169,8 +172,7 @@ jobs:
       - hassfest
       - hacs
       - ac-evidence
-      - privacy-sweep
-      - dependency-review
+      - pr-metadata
       - zizmor
     # contents/pull-requests read: the folded backlog freeze step below lists the pull request's files.
     permissions:
@@ -190,13 +192,20 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         env:
           AC_EVIDENCE: ${{ needs.ac-evidence.result }}
-          PRIVACY_SWEEP: ${{ needs.privacy-sweep.result }}
-          DEPENDENCY_REVIEW: ${{ needs.dependency-review.result }}
+          PR_METADATA: ${{ needs.pr-metadata.result }}
+        run: |
+          if [[ "$AC_EVIDENCE" != "success" || "$PR_METADATA" != "success" ]]; then
+            echo "ac-evidence: ${AC_EVIDENCE}, pr-metadata: ${PR_METADATA}; both must pass on a pull request"
+            exit 1
+          fi
+      # On a push, the standalone Zizmor SARIF upload job must have run and passed.
+      - name: Fail if the push zizmor scan did not run
+        if: ${{ github.event_name == 'push' }}
+        env:
           ZIZMOR: ${{ needs.zizmor.result }}
         run: |
-          if [[ "$AC_EVIDENCE" != "success" || "$PRIVACY_SWEEP" != "success" ||
-                "$DEPENDENCY_REVIEW" != "success" || "$ZIZMOR" != "success" ]]; then
-            echo "ac-evidence: ${AC_EVIDENCE}, privacy-sweep: ${PRIVACY_SWEEP}, dependency-review: ${DEPENDENCY_REVIEW}, zizmor: ${ZIZMOR}; all must pass on a pull request"
+          if [[ "$ZIZMOR" != "success" ]]; then
+            echo "zizmor: ${ZIZMOR}; must pass on a push"
             exit 1
           fi
       # The Backlog.md board is retired: issues are the queue. A pull request may delete files under

@@ -53,7 +53,8 @@ for recipes, CI and examples.
 is included in `just check` because this repository already requires `uv`; it checks page kinds, links
 and `docs.toml` navigation using the `docs-check` pin in `.github/workflows/tests.yml` (and can also
 be run on its own with `just docs-check`). `just check` is not the whole gate: CI additionally runs
-Home Assistant `hassfest`, HACS validation, `ac-evidence`, `privacy-sweep` and `zizmor`, which have
+Home Assistant `hassfest`, HACS validation, `ac-evidence` and `pr-metadata` (privacy sweep, actionlint,
+zizmor and dependency review), which have
 no local recipes and can fail a change that passed `just check`.
 
 `just clean` is `[confirm]`. Never pass `--yes` or `JUST_YES=1` to work around a confirm prompt.
