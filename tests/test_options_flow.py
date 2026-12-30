@@ -1099,3 +1099,126 @@ class TestOptionsFlowVehicleEditing:
             assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
             assert CONF_SELECTED_VEHICLES not in entry.data
             mock_reload_noop.assert_not_called()
+
+    @pytest.fixture
+    def all_vehicles_entry(self, hass: HomeAssistant) -> tuple[MockConfigEntry, dict[str, str]]:
+        """Seed an all-vehicles entry with two registered devices."""
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            data={CONF_API_KEY: "test_api_key"},
+            options={CONF_UPDATE_INTERVAL_FAST: 5},
+        )
+        entry.add_to_hass(hass)
+        registry = dr.async_get(hass)
+        device_ids = {
+            vehicle_id: registry.async_get_or_create(
+                config_entry_id=entry.entry_id,
+                identifiers={(DOMAIN, f"vehicle_{vehicle_id}")},
+            ).id
+            for vehicle_id in ("123", "456")
+        }
+        return entry, device_ids
+
+    @pytest.mark.parametrize(
+        ("update_api_key", "update_vehicles"),
+        [(False, True), (True, True), (True, False)],
+        ids=["vehicles-only", "combined", "key-only"],
+    )
+    async def test_empty_vehicle_response_in_options(
+        self,
+        hass: HomeAssistant,
+        all_vehicles_entry: tuple[MockConfigEntry, dict[str, str]],
+        update_api_key: bool,
+        update_vehicles: bool,
+    ):
+        """Reject an empty vehicle selection source, but not a key-only update."""
+        entry, device_ids = all_vehicles_entry
+        options = hass.config_entries.options
+        result = await options.async_init(entry.entry_id)
+        session = Mock()
+        session.get.return_value = create_mock_aiohttp_response(200, {"count": 0, "results": []})
+        submitted_key = "rotated_key"
+
+        with (
+            patch(
+                "custom_components.autopi.config_flow.async_get_clientsession", return_value=session
+            ),
+            patch.object(hass.config_entries, "async_reload"),
+        ):
+            result = await options.async_configure(
+                result["flow_id"],
+                user_input={
+                    "polling_interval": 6,
+                    "update_api_key": update_api_key,
+                    "update_vehicles": update_vehicles,
+                },
+            )
+            if update_api_key:
+                assert result["step_id"] == "api_key"
+                result = await options.async_configure(
+                    result["flow_id"], user_input={CONF_API_KEY: submitted_key}
+                )
+
+        if update_vehicles:
+            assert result["type"] == data_entry_flow.FlowResultType.FORM
+            assert result["step_id"] == ("api_key" if update_api_key else "init")
+            assert result["errors"] == {"base": "no_vehicles"}
+            assert entry.data[CONF_API_KEY] == "test_api_key"
+            assert entry.options[CONF_UPDATE_INTERVAL_FAST] == 5
+        else:
+            assert result["type"] == data_entry_flow.FlowResultType.ABORT
+            assert result["reason"] == "api_key_updated"
+            assert entry.data[CONF_API_KEY] == submitted_key
+            assert entry.options[CONF_UPDATE_INTERVAL_FAST] == 6
+        assert CONF_SELECTED_VEHICLES not in entry.data
+        assert {
+            device.id
+            for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        } == set(device_ids.values())
+
+    @pytest.mark.parametrize(
+        "selected",
+        [["123", "456"], ["456"], ["123"]],
+        ids=["keep-all", "keep-missing", "uncheck-missing"],
+    )
+    async def test_partial_vehicle_response_in_options(
+        self,
+        hass: HomeAssistant,
+        all_vehicles_entry: tuple[MockConfigEntry, dict[str, str]],
+        mock_api_vehicle_response,
+        selected: list[str],
+    ):
+        """Show a missing registered vehicle and remove it only if unchecked."""
+        entry, device_ids = all_vehicles_entry
+        options = hass.config_entries.options
+        result = await options.async_init(entry.entry_id)
+        session = Mock()
+        session.get.return_value = create_mock_aiohttp_response(
+            200, {"count": 1, "results": mock_api_vehicle_response["results"][:1]}
+        )
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession", return_value=session
+        ):
+            result = await options.async_configure(
+                result["flow_id"], user_input={"update_vehicles": True}
+            )
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["step_id"] == "select_vehicles"
+        schema = result["data_schema"]
+        assert schema is not None
+        assert set(schema({})[CONF_SELECTED_VEHICLES]) == {"123", "456"}
+
+        result = await options.async_configure(
+            result["flow_id"], user_input={CONF_SELECTED_VEHICLES: selected}
+        )
+
+        assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+        if len(selected) == 2:
+            assert CONF_SELECTED_VEHICLES not in entry.data
+        else:
+            assert entry.data[CONF_SELECTED_VEHICLES] == selected
+        assert {
+            device.id
+            for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        } == {device_ids[vehicle_id] for vehicle_id in selected}
