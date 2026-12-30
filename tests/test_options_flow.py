@@ -1222,3 +1222,44 @@ class TestOptionsFlowVehicleEditing:
             device.id
             for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
         } == {device_ids[vehicle_id] for vehicle_id in selected}
+
+    @pytest.mark.parametrize("selected", [["123", "456"], ["456"]], ids=["keep-all", "narrow"])
+    async def test_stale_vehicle_form_preserves_unoffered_device(
+        self,
+        hass: HomeAssistant,
+        all_vehicles_entry: tuple[MockConfigEntry, dict[str, str]],
+        mock_api_vehicle_response,
+        selected: list[str],
+    ):
+        """Submitting a stale form only deselects vehicles it actually offered."""
+        entry, device_ids = all_vehicles_entry
+        options = hass.config_entries.options
+        result = await options.async_init(entry.entry_id)
+        session = Mock()
+        session.get.return_value = create_mock_aiohttp_response(200, mock_api_vehicle_response)
+        with patch(
+            "custom_components.autopi.config_flow.async_get_clientsession", return_value=session
+        ):
+            result = await options.async_configure(
+                result["flow_id"], user_input={"update_vehicles": True}
+            )
+
+        assert result["step_id"] == "select_vehicles"
+        registry = dr.async_get(hass)
+        new_device = registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, "vehicle_789")},
+        )
+        result = await options.async_configure(
+            result["flow_id"], user_input={CONF_SELECTED_VEHICLES: selected}
+        )
+
+        assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+        assert registry.async_get(new_device.id) is not None, "Unshown vehicle was removed"
+        if selected == ["123", "456"]:
+            assert CONF_SELECTED_VEHICLES not in entry.data
+        else:
+            assert entry.data[CONF_SELECTED_VEHICLES] == ["456", "789"]
+        assert {
+            device.id for device in dr.async_entries_for_config_entry(registry, entry.entry_id)
+        } == {new_device.id, *(device_ids[vehicle_id] for vehicle_id in selected)}
