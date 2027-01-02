@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.6](https://github.com/rknightion/autopi-ha/compare/v0.12.5...v0.12.6) (2027-01-02)
+
+
+### Miscellaneous Chores
+
+* **ci:** retire the trigger-docs-sync workflow ([#866](https://github.com/rknightion/autopi-ha/issues/866)) ([b23e7f1](https://github.com/rknightion/autopi-ha/commit/b23e7f12a0f4385c0254f3998d26cfcc2b8f1716))
+* **deps:** update rknightion/.github action to v1.70.2 ([#856](https://github.com/rknightion/autopi-ha/issues/856)) ([b5113a5](https://github.com/rknightion/autopi-ha/commit/b5113a538ebcc8c76a17e85195722bb3fa882055))
+* **deps:** update rknightion/.github action to v1.71.0 ([#857](https://github.com/rknightion/autopi-ha/issues/857)) ([fd8d1e3](https://github.com/rknightion/autopi-ha/commit/fd8d1e34d48a93ed8e0599c568ab60e8790a8ce5))
+* **deps:** update rknightion/.github action to v1.72.0 ([#859](https://github.com/rknightion/autopi-ha/issues/859)) ([1026e80](https://github.com/rknightion/autopi-ha/commit/1026e8056ccbf771bb0aad2fbfda9f4a7976f4c6))
+* **deps:** update rknightion/.github action to v1.72.1 ([#864](https://github.com/rknightion/autopi-ha/issues/864)) ([7447dcd](https://github.com/rknightion/autopi-ha/commit/7447dcd5b5c0de5ea1857f420acf238d010de3aa))
+* **vended:** sync from rknightion/.github main ([#865](https://github.com/rknightion/autopi-ha/issues/865)) ([fbd65c6](https://github.com/rknightion/autopi-ha/commit/fbd65c6a9602b42cb1311c11d18e3bd4225375e5))
+* **vended:** sync from rknightion/.github main ([#867](https://github.com/rknightion/autopi-ha/issues/867)) ([1c563da](https://github.com/rknightion/autopi-ha/commit/1c563da544b7423d54cd7e8cc611f93753548a34))
+
 ## [0.12.5](https://github.com/rknightion/autopi-ha/compare/v0.12.4...v0.12.5) (2026-12-30)
 
 
